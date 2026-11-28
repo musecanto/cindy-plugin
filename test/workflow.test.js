@@ -45,6 +45,28 @@ describe("Cindy article workflow", () => {
     f.options.userId = "another";
     assert.equal((await f.call("article_picker", { userId: "author" })).isError, true);
   });
+  it("reads a multi-page article without a task or writing permission and leaves the candidate intact", async () => {
+    const f = fixture();
+    f.options.write = false;
+    f.options.body = "Long article paragraph.\n".repeat(1000);
+    const target = { userId: "author", documentId: "doc", organizationSlug: "personal" };
+    await f.call("remember_article", target, "");
+    const before = [...f.storage];
+    assert.partialDeepStrictEqual((await f.call("read_article", target, "")).structuredContent, {
+      kind: "reader",
+      article: { id: "doc", organizationSlug: "personal", version: 3 },
+      markdown: f.options.body,
+    });
+    assert.deepEqual([...f.storage], before);
+    assert.equal(f.writes.length, 0);
+    f.options.changedDuringRead = true;
+    assert.match((await f.call("read_article", target, "")).content[0].text, /changed while it was being read/);
+    f.options.changedDuringRead = false;
+    f.options.body = "x".repeat(100001);
+    assert.match((await f.call("read_article", target, "")).content[0].text, /too long to preview/);
+    f.options.userId = "other";
+    assert.match((await f.call("read_article", target, "")).content[0].text, /account has changed/);
+  });
   it("retains a v0.1 task and pending preview across account changes and updates", async () => {
     const f = fixture();
     const preview = (await f.call("propose_article", draft)).structuredContent;

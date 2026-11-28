@@ -12,7 +12,8 @@ Find a MuseCanto article, collect references, and review edits in Cindy Desktop.
 
 ## Use the plugin
 
-- **Find an article.** Open **Article picker** from the composer. Browse by library or search the entire workspace. Choose **Keep for a task**, then open **Current article** in the target task header and choose **Use in this task**. You can also select an article directly from a running task.
+- **Find and read an article.** Open **Article picker** from the composer. Browse by library or search the entire workspace. After **Keep for a task**, choose **Read in Cindy** to see the read-only text in the same tab. The same button is available on a bound article.
+- **Use an article in a task.** In a task with at least one message, open **Current article** in the task header and choose **Use in this task**. You can also select an article directly from there.
 - **Edit a draft.** Ask Cindy to shorten a paragraph or revise a section. Inspect the diff and choose **Apply changes**. If the original changed in MuseCanto, read the latest revision before submitting again. For formatting that Markdown cannot preserve, save a new draft.
 - **Save a reference.** Give Cindy an excerpt or link, check the destination in the preview, and confirm. After an interrupted save, retry from the same preview to recover its result.
 

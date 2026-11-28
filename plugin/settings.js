@@ -80,7 +80,12 @@ async function accounts() {
   for (const account of list) {
     const row = element(panel, "div");
     row.className = "account";
+    const avatar = element(row, "span");
+    avatar.className = "avatar";
+    avatar.setAttribute("aria-hidden", "true");
     const info = element(row, "div");
+    const actions = element(row, "div");
+    actions.className = "actions";
     const label =
       typeof account.label === "string" && account.label !== "null" ? account.label.trim() : "";
     const title = element(
@@ -92,6 +97,7 @@ async function accounts() {
           ? t("MuseCanto account")
           : t("MuseCanto account · {id}", { id: account.id.slice(-6) })),
     );
+    avatar.textContent = Array.from(title.textContent.trim())[0]?.toLocaleUpperCase();
     const status = element(
       info,
       "small",
@@ -100,16 +106,17 @@ async function accounts() {
         account.status === "expired" ? t("Authorization expired") : t("Connected"),
       ].join(" · "),
     );
-    if (account.isDefault && account.status === "connected") current = { account, title, status };
+    if (account.isDefault && account.status === "connected")
+      current = { account, title, status, avatar };
     if (!account.isDefault)
       addAction(
-        row,
+        actions,
         t("Set as default"),
         () => void run(() => change("/oauth/account/default", "POST", { accountId: account.id })),
       );
-    const disconnect = addAction(row, t("Disconnect"), () => {
+    const disconnect = addAction(actions, t("Disconnect"), () => {
       disconnect.hidden = true;
-      const confirm = element(row, "span");
+      const confirm = element(actions, "span");
       confirm.className = "actions";
       addAction(
         confirm,
@@ -120,12 +127,14 @@ async function accounts() {
             localStorage.removeItem("musecanto.account-name." + account.id);
           }),
       );
-      addAction(confirm, t("Cancel"), () => {
+      const cancel = addAction(confirm, t("Cancel"), () => {
         confirm.remove();
         disconnect.hidden = false;
         disconnect.focus();
       });
+      cancel.focus();
     });
+    disconnect.className = "quiet";
   }
   if (!current) {
     connections.open = true;
@@ -133,6 +142,7 @@ async function accounts() {
   }
   const profile = await readProfile(current.account.id);
   current.title.textContent = profile.user.name || current.title.textContent;
+  current.avatar.textContent = Array.from(current.title.textContent.trim())[0]?.toLocaleUpperCase();
   if (profile.user.name)
     localStorage.setItem("musecanto.account-name." + current.account.id, profile.user.name);
   current.status.textContent = t("Default account · {access}", {
@@ -142,20 +152,36 @@ async function accounts() {
     element(workspace, "p", t("This account has no readable workspaces."));
     return;
   }
-  const label = element(workspace, "label", t("Default workspace"));
-  const select = element(label, "select");
-  select.setAttribute("aria-label", t("Default workspace"));
-  const auto = element(select, "option", t("Automatic (personal or only workspace)"));
-  auto.value = "";
-  for (const org of profile.organizations)
-    element(select, "option", org.name + " · " + org.slug).value = org.slug;
   const key = "musecanto.workspace." + profile.user.id;
   const preferred = localStorage.getItem(key);
-  select.value = profile.organizations.some((org) => org.slug === preferred) ? preferred : "";
-  select.addEventListener("change", () => {
-    if (select.value) localStorage.setItem(key, select.value);
-    else localStorage.removeItem(key);
-    notice.textContent = t("Saved. This workspace will be used next time you choose an article.");
+  const automatic =
+    profile.organizations.find((org) => org.isPersonal) ??
+    (profile.organizations.length === 1 ? profile.organizations[0] : null);
+  choiceField(workspace, {
+    id: "default-workspace",
+    label: t("Default workspace"),
+    value: profile.organizations.some((org) => org.slug === preferred) ? preferred : "",
+    options: [
+      {
+        value: "",
+        label: automatic
+          ? t("Automatic · {workspace}", { workspace: automatic.name })
+          : t("Automatic"),
+        detail: t("Use your personal or only readable workspace."),
+      },
+      ...profile.organizations.map((org) => ({
+        value: org.slug,
+        label: org.name,
+        detail: org.slug,
+      })),
+    ],
+    choose(value) {
+      if (value) localStorage.setItem(key, value);
+      else localStorage.removeItem(key);
+      notice.dataset.state = "success";
+      notice.textContent = t("Saved. This workspace will be used next time you choose an article.");
+      return true;
+    },
   });
 }
 async function run(action) {
@@ -163,6 +189,7 @@ async function run(action) {
   busy = true;
   document.querySelector("#controls").disabled = true;
   document.body.setAttribute("aria-busy", "true");
+  notice.dataset.state = "loading";
   notice.textContent = action
     ? t("Updating the connection…")
     : t("Loading account and workspaces…");
@@ -171,6 +198,7 @@ async function run(action) {
     await accounts();
     notice.textContent = "";
   } catch (error) {
+    notice.dataset.state = "error";
     notice.textContent = error.message || t("Refresh to try again.");
   } finally {
     busy = false;

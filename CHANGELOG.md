@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.2
+
+- Added a read-only Cindy reader to selected and task-bound articles, including before the first task message.
+- Includes the account settings and article picker redesign from 0.3.1, with keyboard navigation and support for narrow panels and both host themes.
+
+## 0.3.1
+
+- Redesigned account settings, workspace and library selection, article browsing, references, and edit previews for narrow panels and both host themes.
+- Added keyboard navigation and type-ahead to workspace and library lists.
+
 ## 0.3.0
 
 - Moved plugin development, tests, and downloads into the MuseCanto organization’s public plugin repository.

@@ -5,7 +5,7 @@
   "name": "MuseCanto",
   "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
   "whenToUse": "Use when someone wants to find a MuseCanto article, start a draft, collect references, or save reviewed changes.",
-  "version": "0.3.0",
+  "version": "0.3.2",
   "entry": "main.js",
   "command": "musecanto",
   "launch": "on-demand",
@@ -105,6 +105,20 @@
           "documentId",
           "userId"
         ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "read_article",
+      "description": "Read an article in the Cindy viewer without binding it to a task.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "organizationSlug": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "documentId": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "userId": { "type": "string", "minLength": 1, "maxLength": 200 }
+        },
+        "required": ["organizationSlug", "documentId", "userId"],
         "additionalProperties": false
       }
     },
@@ -439,6 +453,11 @@
           ]
         },
         "remember_article": {
+          "visibility": [
+            "app"
+          ]
+        },
+        "read_article": {
           "visibility": [
             "app"
           ]

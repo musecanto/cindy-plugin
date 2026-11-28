@@ -9,6 +9,10 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
+    "test:ui": "node --test test/browser/interface.js",
     "build": "python scripts/build.py"
+  },
+  "devDependencies": {
+    "playwright": "1.61.0"
   }
 }

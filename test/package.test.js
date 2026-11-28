@@ -29,7 +29,7 @@ test("the installed package contains every declared entry, view, locale and guid
     assert.equal(view.scope, scope);
     assert.ok(ui.resources.some((resource) => resource.uri === view.resourceUri));
   }
-  for (const name of ["bind_article", "confirm_save"])
+  for (const name of ["bind_article", "confirm_save", "read_article"])
     assert.deepEqual(ui.tools[name].visibility, ["app"]);
   const oauth = manifest.network.secrets[0].oauth;
   assert.equal(oauth.clientId, "https://musecanto.com/integrations/cindy-client.json");

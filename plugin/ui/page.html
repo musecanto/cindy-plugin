@@ -5,221 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title data-i18n="Current article · MuseCanto">Current article · MuseCanto</title>
     <style>
-      :root {
-        color-scheme: light dark;
-        font: 14px/1.55 var(--font-sans, system-ui, sans-serif);
-        color: var(--color-text-primary, CanvasText);
-        background: var(--color-background-primary, Canvas);
-      }
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        padding: 16px;
-        overflow-wrap: anywhere;
-      }
-      header,
-      nav,
-      form {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      header {
-        justify-content: space-between;
-      }
-      h1,
-      h2,
-      p,
-      pre {
-        margin: 0;
-      }
-      h1 {
-        font-size: 18px;
-      }
-      h2 {
-        font-size: 16px;
-      }
-      main {
-        margin-top: 14px;
-        display: grid;
-        gap: 10px;
-      }
-      button,
-      input {
-        color: inherit;
-        font: inherit;
-        border: 1px solid var(--color-border-primary, GrayText);
-        border-radius: 6px;
-        padding: 6px 10px;
-        background: var(--color-background-secondary, Canvas);
-      }
-      button {
-        cursor: pointer;
-      }
-      button:disabled {
-        opacity: 0.55;
-        cursor: wait;
-      }
-      input {
-        min-width: 0;
-        flex: 1;
-      }
-      section {
-        display: grid;
-        gap: 5px;
-        border-block-start: 1px solid var(--color-border-tertiary, GrayText);
-        padding-block: 10px;
-      }
-      pre {
-        font-family: inherit;
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        max-height: 20em;
-        overflow: auto;
-        padding: 8px;
-        border-inline-start: 2px solid currentColor;
-      }
-      small,
-      label {
-        color: var(--color-text-secondary, CanvasText);
-      }
-      #status {
-        margin-top: 8px;
-      }
-      button:focus-visible,
-      input:focus-visible {
-        outline: 2px solid Highlight;
-        outline-offset: 2px;
-      }
-      :root {
-        --rule: var(
-          --color-border-secondary,
-          color-mix(in srgb, currentColor 18%, transparent)
-        );
-      }
-      body {
-        max-width: 56rem;
-        margin-inline: auto;
-        padding: clamp(12px, 4vw, 28px);
-      }
-      header {
-        padding-bottom: 10px;
-        border-bottom: 1px solid var(--rule);
-      }
-      nav {
-        gap: 6px;
-      }
-      h1 {
-        font-size: 20px;
-      }
-      h2 {
-        line-height: 1.35;
-      }
-      main {
-        gap: 12px;
-      }
-      button,
-      input,
-      select {
-        min-height: 34px;
-        border-color: var(--rule);
-      }
-      button:hover {
-        background: var(
-          --color-background-tertiary,
-          color-mix(in srgb, currentColor 9%, Canvas)
-        );
-      }
-      .filters {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-      }
-      .filters label {
-        flex: 1 1 150px;
-        min-width: 0;
-        font-size: 12px;
-      }
-      select {
-        display: block;
-        width: 100%;
-        border: 1px solid var(--rule);
-        border-radius: 6px;
-        color: inherit;
-        background: var(--color-background-secondary, Canvas);
-        font: inherit;
-        font-size: 14px;
-        padding: 4px 8px;
-      }
-      section {
-        border-color: var(--rule);
-      }
-      section > button {
-        justify-self: start;
-      }
-      .result {
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 4px 12px;
-        align-items: start;
-      }
-      .result h2,
-      .result small,
-      .result p {
-        grid-column: 1;
-      }
-      .result p {
-        color: var(--color-text-secondary, CanvasText);
-        display: -webkit-box;
-        -webkit-line-clamp: 2;
-        -webkit-box-orient: vertical;
-        overflow: hidden;
-      }
-      .result button {
-        grid-column: 2;
-        grid-row: 1 / span 2;
-      }
-      .primary {
-        background: var(--color-text-primary, CanvasText);
-        color: var(--color-background-primary, Canvas);
-        border-color: transparent;
-      }
-      .primary:hover {
-        background: var(--color-text-primary, CanvasText);
-        opacity: 0.88;
-      }
-      .actions {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 8px;
-      }
-      [hidden] {
-        display: none !important;
-      }
-      #status:empty {
-        display: none;
-      }
-      select:focus-visible {
-        outline: 2px solid Highlight;
-      }
+      /* @include-controls.css */
+      /* @include-article.css */
     </style>
   </head>
   <body>
     <header>
-      <h1 data-i18n="Current article">Current article</h1>
+      <h1 tabindex="-1" data-i18n="Current article">Current article</h1>
       <nav id="nav"></nav>
     </header>
-    <p id="status" role="status" aria-live="polite"></p>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
     <button type="button" id="retry" hidden data-i18n="Retry">Retry</button>
     <main id="view"></main>
     <script type="module">
       import { App } from "@modelcontextprotocol/ext-apps";
       /* @include-i18n */
+      /* @include-chooser.js */
       const app = new App(
-        { name: "MuseCanto", version: "0.3.0" },
+        { name: "MuseCanto", version: "0.3.2" },
         {},
         { autoResize: true },
       );
@@ -243,6 +46,8 @@
       async function run(action) {
         if (busy) return;
         busy = true;
+        const focused = document.activeElement;
+        status.dataset.state = "loading";
         document.querySelector("#retry").hidden = true;
         view.setAttribute("aria-busy", "true");
         status.textContent = t("Loading…");
@@ -253,6 +58,7 @@
           await action();
           status.textContent = "";
         } catch (error) {
+          status.dataset.state = "error";
           status.textContent = error.message || t("Could not load the article. Try again.");
           retryAction = action;
           document.querySelector("#retry").hidden = false;
@@ -262,6 +68,10 @@
           document
             .querySelectorAll("button")
             .forEach((node) => (node.disabled = false));
+          if (focused !== document.body && document.activeElement === document.body) {
+            const next = focused.isConnected ? focused : document.getElementById(focused.id);
+            (next || heading).focus({ preventScroll: true });
+          }
         }
       }
       async function call(name, args = {}) {
@@ -303,28 +113,47 @@
       let globalPicker = false;
       let lastData;
       let retryAction;
-      function article(parent, a) {
-        const box = element(parent, "section");
-        element(
-          box,
-          "small",
-          [
-            a.organizationSlug,
-            a.book,
-            a.version != null ? t("Revision {version}", {version: a.version}) : "",
-          ]
-            .filter(Boolean)
-            .join(" / "),
-        );
-        element(box, "h2", a.name);
+      function articleDetails(a) {
+        return [
+          a.organizationSlug,
+          a.book,
+          a.version != null ? t("Revision {version}", {version: a.version}) : "",
+        ].filter(Boolean).join(" / ");
+      }
+      function externalArticleLink(parent, a) {
         const url = safeLink(a.url);
         if (url)
-          button(box, t("Open in MuseCanto"), () =>
+          button(parent, t("Open in MuseCanto"), () =>
             app.openLink({ url: url.href }),
           );
       }
+      function article(parent, a, userId) {
+        const box = element(parent, "section");
+        box.className = "sheet";
+        element(box, "small", articleDetails(a));
+        element(box, "h2", a.name);
+        const actions = element(box, "div");
+        actions.className = "actions";
+        if (userId) {
+          const read = button(actions, t("Read in Cindy"), async () => {
+            const returnTo = lastData;
+            const data = await call("read_article", {
+              organizationSlug: a.organizationSlug,
+              documentId: a.id,
+              userId,
+            });
+            render({ ...data, returnTo });
+            heading.focus();
+            window.scrollTo(0, 0);
+          });
+          read.id = "read-article";
+          read.className = "primary";
+        }
+        externalArticleLink(actions, a);
+      }
       function proposal(p) {
         const box = element(view, "section");
+        box.className = "sheet";
         element(
           box,
           "small",
@@ -339,10 +168,17 @@
         element(box, "h2", p.title || p.label);
         if (p.diff) {
           element(box, "small", t("Starting at line {line}", {line: p.diff.line}));
-          element(box, "strong", t("Before"));
-          element(box, "pre", p.diff.before || t("(Added)"));
-          element(box, "strong", t("After"));
-          element(box, "pre", p.diff.after || t("(Removed)"));
+          const comparison = element(box, "div");
+          comparison.className = "diff";
+          for (const [kind, label, text] of [
+            ["before", t("Before"), p.diff.before || t("(Added)")],
+            ["after", t("After"), p.diff.after || t("(Removed)")],
+          ]) {
+            const side = element(comparison, "div");
+            side.className = kind;
+            element(side, "strong", label);
+            element(side, "pre", text);
+          }
         }
         if (p.text) element(box, "pre", p.text);
         if (p.sourceUrl) element(box, "p", p.sourceUrl);
@@ -366,29 +202,14 @@
       function pick(args = {}) {
         return display("article_picker", args);
       }
-      function selectField(parent, label, items, value, onChange, placeholder) {
-        const wrapper = element(parent, "label", label);
-        const select = element(wrapper, "select");
-        select.setAttribute("aria-label", label);
-        if (!value) {
-          const blank = element(select, "option", placeholder);
-          blank.value = "";
-          blank.disabled = true;
-        }
-        for (const item of items)
-          element(select, "option", item.label).value = item.value;
-        select.value = value || "";
-        select.onchange = () => {
-          const next = select.value;
-          select.value = value || "";
-          void run(() => onChange(next));
-        };
-      }
-      function rows(data) {
+      function rows(data, title) {
+        const list = element(view, "div");
+        list.className = "results";
+        if (title) element(list, "h2", title);
         for (const item of data.items.filter(
           (item) => item.type === "document",
         )) {
-          const row = element(view, "section");
+          const row = element(list, "section");
           row.className = "result";
           element(row, "h2", item.name);
           const stamp = new Date(item.updatedAt);
@@ -431,17 +252,14 @@
           userId: data.userId,
           organizationSlug: data.organizationSlug,
         };
-        selectField(
-          filters,
-          t("Workspace"),
-          data.organizations.map((org) => ({
-            value: org.slug,
-            label: org.slug === data.defaultSlug ? t("{workspace} · default", {workspace: org.name}) : org.name,
-          })),
-          data.organizationSlug,
-          (slug) => pick({ userId: data.userId, organizationSlug: slug }),
-          t("Choose a workspace"),
-        );
+        choiceField(filters, {
+          id: "picker-workspace",
+          label: t("Workspace"),
+          placeholder: t("Choose a workspace"),
+          options: data.organizations.map(org => ({ value: org.slug, label: org.name, detail: org.slug === data.defaultSlug ? t("{workspace} · default", {workspace: org.slug}) : org.slug })),
+          value: data.organizationSlug,
+          choose: slug => void run(() => pick({ userId: data.userId, organizationSlug: slug })),
+        });
         if (!data.organizationSlug) {
           element(
             view,
@@ -451,23 +269,27 @@
           return;
         }
         if (!data.query && data.books.length)
-          selectField(
-            filters,
-            t("Library"),
-            data.books.map((book) => ({ value: book.id, label: book.name })),
-            data.bookId,
-            (bookId) => pick({ ...base, bookId }),
-            t("Choose a library"),
-          );
+          choiceField(filters, {
+            id: "picker-library",
+            label: t("Library"),
+            placeholder: t("Choose a library"),
+            options: data.books.map(book => ({value: book.id, label: book.name})),
+            value: data.bookId,
+            choose: bookId => void run(() => pick({ ...base, bookId })),
+          });
         const form = element(view, "form");
         form.setAttribute("role", "search");
         const input = element(form, "input");
         input.type = "search";
+        input.id = "article-search";
         input.maxLength = 200;
         input.value = data.query || "";
         input.placeholder = t("Search titles and text across the workspace");
         input.setAttribute("aria-label", input.placeholder);
-        element(form, "button", t("Search")).type = "submit";
+        const submit = element(form, "button", t("Search"));
+        submit.type = "submit";
+        submit.className = "primary";
+        submit.id = "submit-search";
         form.onsubmit = (event) => {
           event.preventDefault();
           void run(() =>
@@ -478,13 +300,12 @@
           button(form, t("Clear search"), () =>
             pick({ ...base, bookId: data.bookId }),
           );
-        element(view, "strong", data.query ? t("Search results") : t("Recently updated"));
-        rows(data);
+        rows(data, data.query ? t("Search results") : t("Recently updated"));
         if (!data.items.length)
           element(
             view,
             "p",
-            data.nextOffset !== null
+            data.nextOffset != null
               ? t("This page has no regular articles. Continue to the next page.")
               : data.query
                 ? t("No matches. Try a shorter keyword.")
@@ -501,32 +322,47 @@
       }
       function render(data) {
         lastData = data;
+        retryAction = undefined;
+        document.querySelector("#retry").hidden = true;
         view.replaceChildren();
         status.textContent = "";
         heading.textContent = t("Current article");
+        renderNavigation();
         switch (data.kind) {
           case "picker":
             picker(data);
             break;
           case "candidate":
             heading.textContent = t("Article selected");
-            article(view, data.article);
+            article(view, data.article, data.userId);
             element(
               view,
               "p",
-              t("Open Current article in the target task header, then choose Use in this task."),
+              t("To use this article with AI, open a task with at least one message. In its header, choose Current article, then Use in this task."),
             );
             break;
+          case "reader": {
+            heading.textContent = data.article.name;
+            const reader = element(view, "article");
+            reader.className = "reader";
+            element(reader, "small", [t("Read only"), articleDetails(data.article)].join(" · "));
+            if (data.markdown.trim())
+              element(reader, "pre", data.markdown).className = "manuscript";
+            else
+              element(reader, "p", t("This article has no text yet.")).className = "empty";
+            externalArticleLink(reader, data.article);
+            break;
+          }
           case "overview":
           case "bound":
           case "article":
           case "saved":
             if (data.kind === "bound")
-              element(view, "strong", t("Selected for this task"));
+              element(view, "strong", t("Selected for this task")).className = "receipt";
             if (data.kind === "saved")
-              element(view, "strong", t("Completed · {operation}", {operation: data.label}));
+              element(view, "strong", t("Completed · {operation}", {operation: data.label})).className = "receipt";
             if (data.article) {
-              article(view, data.article);
+              article(view, data.article, data.kind === "article" ? null : data.userId);
               button(view, t("View attached references"), () =>
                 display("list_materials", {
                   organizationSlug: data.article.organizationSlug,
@@ -542,6 +378,7 @@
                   data.article?.organizationSlug)
             ) {
               const box = element(view, "section");
+              box.className = "candidate";
               element(
                 box,
                 "small",
@@ -560,7 +397,7 @@
             if (data.kind === "article") {
               if (!data.editable)
                 element(view, "small", t("Keep the original formatting by saving your changes as a new article."));
-              element(view, "pre", data.markdown);
+              element(view, "pre", data.markdown).className = "manuscript";
             }
             if (data.kind === "saved")
               element(
@@ -572,11 +409,13 @@
               );
             break;
           case "workspaces":
-            element(view, "h2", t("Choose workspace"));
-            for (const item of data.items)
-              button(view, item.name + " · " + item.slug, () =>
-                pick({ organizationSlug: item.slug, userId: data.userId }),
-              );
+            heading.textContent = t("Choose workspace");
+            for (const item of data.items) {
+              const workspace = button(view, "", () => pick({ organizationSlug: item.slug, userId: data.userId }));
+              workspace.className = "workspace-row";
+              element(workspace, "strong", item.name);
+              element(workspace, "small", item.slug);
+            }
             if (!data.items.length)
               element(view, "p", t("No workspaces are available for this account."));
             if (data.nextOffset != null)
@@ -585,6 +424,7 @@
               );
             break;
           case "search":
+            heading.textContent = t("Search results");
             element(view, "small", data.organizationSlug + " / " + data.query);
             rows(data);
             if (!data.items.some((item) => item.type === "document"))
@@ -606,10 +446,11 @@
             );
             break;
           case "materials":
-            element(view, "h2", data.attached ? t("Attached references") : t("My references"));
+            heading.textContent = data.attached ? t("Attached references") : t("My references");
             for (const item of data.items) {
               const row = element(view, "section");
-              element(row, "strong", item.title || item.sourceUrl || item.kind);
+              row.className = "material";
+              element(row, "h2", item.title || item.sourceUrl || item.kind);
               element(row, "p", item.preview);
             }
             if (!data.items.length) element(view, "p", t("No references yet."));
@@ -633,9 +474,24 @@
       }
       function renderNavigation() {
         nav.replaceChildren();
-        button(nav, globalPicker ? t("Choose another article") : t("Article picker"), () => pick());
-        if (!globalPicker)
-          button(nav, t("Current article"), () => display("task_overview"));
+        if (lastData?.kind === "reader") {
+          const { returnTo } = lastData;
+          button(nav, t("Back to article details"), () => {
+            render(returnTo);
+            document.querySelector("#read-article")?.focus();
+          });
+          return;
+        }
+        const browsing = ["picker", "search", "workspaces"].includes(lastData?.kind);
+        if (globalPicker && browsing) return;
+        const browse = button(nav, globalPicker ? t("Choose another article") : t("Article picker"), () => pick());
+        browse.id = "browse-articles";
+        if (browsing) browse.setAttribute("aria-current", "page");
+        if (!globalPicker) {
+          const current = button(nav, t("Current article"), () => display("task_overview"));
+          current.id = "show-current";
+          if (["overview", "bound", "article"].includes(lastData?.kind)) current.setAttribute("aria-current", "page");
+        }
       }
       function theme() {
         const context = app.getHostContext() || {};
@@ -644,7 +500,7 @@
         if (previous !== locale) {
           localizePage();
           if (lastData) render(lastData);
-          if (nav.childElementCount) renderNavigation();
+          else if (nav.childElementCount) renderNavigation();
         }
         if (context.theme)
           document.documentElement.style.colorScheme = context.theme;
@@ -654,8 +510,12 @@
           document.documentElement.style.setProperty(key, value);
       }
       app.ontoolresult = (result) => {
-        if (result.isError)
+        if (result.isError) {
+          retryAction = undefined;
+          document.querySelector("#retry").hidden = true;
+          status.dataset.state = "error";
           status.textContent = result.content?.[0]?.text || t("Operation failed");
+        }
         else if (result.structuredContent) render(result.structuredContent);
       };
       app.onhostcontextchanged = theme;
@@ -675,7 +535,11 @@
         else if (viewId === "article")
           await run(() => display("task_overview"));
       } catch (error) {
-        status.textContent = error.message;
+        status.dataset.state = "error";
+        status.textContent = error.message || t("Could not load the article. Try again.");
+        const retry = document.querySelector("#retry");
+        retry.hidden = false;
+        retry.onclick = () => window.location.reload();
       }
     </script>
   </body>

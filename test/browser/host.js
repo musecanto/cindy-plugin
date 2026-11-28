@@ -1,0 +1,153 @@
+import { readFile } from "node:fs/promises";
+
+const base = new URL("../../dist/plugin/", import.meta.url);
+const files = new Map([
+  ["/settings", ["settings.html", "text/html"]],
+  ["/picker", ["ui/page.html", "text/html"]],
+  ["/article", ["ui/page.html", "text/html"]],
+  ["/ui/controls.css", ["ui/controls.css", "text/css"]],
+  ["/settings.css", ["settings.css", "text/css"]],
+  ["/ui/chooser.js", ["ui/chooser.js", "application/javascript"]],
+  ["/settings.js", ["settings.js", "application/javascript"]],
+]);
+
+export async function openPlugin(
+  browser,
+  { surface, locale = "en", theme = "light", width = 640, touch = false },
+) {
+  const page = await browser.newPage({
+    viewport: { width, height: 760 },
+    colorScheme: theme,
+    hasTouch: touch,
+  });
+  page.setDefaultTimeout(5000);
+  const zh = locale === "zh-CN";
+  const organizations = [
+    { slug: "personal", isPersonal: true, name: zh ? "个人工作区" : "Personal workspace" },
+    { slug: "editorial-studio", name: zh ? "编辑部" : "Editorial studio" },
+  ];
+  const books = [
+    { id: "essays", name: zh ? "随笔集" : "Essays" },
+    { id: "notes", name: zh ? "田野笔记" : "Field notes" },
+  ];
+  const article = {
+    id: "draft",
+    type: "document",
+    name: zh ? "在春天重读一座城市" : "Reading a city in spring",
+    organizationSlug: "personal",
+    book: books[0].name,
+    bookId: "essays",
+    version: 3,
+    updatedAt: "2026-04-12T12:00:00Z",
+    excerpt: zh
+      ? "清晨的街巷安静下来，旧书店比往常早开了一小时。"
+      : "The bookshop opened an hour early, while the streets were still quiet.",
+    url: "https://musecanto.com/dashboard/personal/books/essays/draft",
+  };
+  await page.addInitScript(
+    (config) => {
+      window.demo = { ...config, calls: [], fail: false, markdown: "# A quiet morning\n\n<em>Original text</em>" };
+      const channel = new BroadcastChannel("musecanto.settings");
+      channel.onmessage = ({ data }) => {
+        if (data.type === "profile")
+          channel.postMessage({
+            type: "result",
+            id: data.id,
+            profile: {
+              user: { id: "author", name: config.locale === "zh-CN" ? "林舟" : "Alex Chen" },
+              scopes: ["mcp:write"],
+              organizations: config.organizations,
+            },
+          });
+      };
+    },
+    { locale, theme, surface, organizations, books, article },
+  );
+  await page.route("https://plugin.test/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/app-context") return route.fulfill({ json: { context: { uiLocale: locale } } });
+    if (path === "/wake") return route.fulfill({ status: 204 });
+    if (path === "/oauth")
+      return route.fulfill({
+        json: [
+          { key: "account", accounts: [{ id: "author", isDefault: true, status: "connected" }] },
+        ],
+      });
+    if (path === "/sdk.js")
+      return route.fulfill({
+        contentType: "application/javascript",
+        body: "export " + App.toString(),
+      });
+    const [file, type] = files.get(path) ?? [];
+    if (!file) return route.fulfill({ status: 404 });
+    let body = await readFile(new URL(file, base), "utf8");
+    if (type === "text/html")
+      body = body.replace("<head>", "<head><style>:root{color-scheme:" + theme + "}</style>");
+    if (file === "ui/page.html")
+      body = body.replace('"@modelcontextprotocol/ext-apps"', '"/sdk.js"');
+    return route.fulfill({ contentType: type, body });
+  });
+  await page.goto("https://plugin.test/" + surface);
+  return page;
+}
+
+// Runs inside the isolated browser page in place of the host SDK.
+class App {
+  constructor() {
+    window.app = this;
+  }
+  async connect() {}
+  getHostContext() {
+    const { theme, locale, surface } = window.demo;
+    return { theme, locale, cindy: { source: { viewId: surface } } };
+  }
+  async updateModelContext() {}
+  async openLink({ url }) {
+    window.demo.openedUrl = url;
+  }
+  async callServerTool({ name, arguments: args }) {
+    const d = window.demo;
+    d.calls.push({ name, args });
+    if (d.fail) {
+      d.fail = false;
+      return { isError: true, content: [{ text: "Temporary connection error" }] };
+    }
+    const article = d.article;
+    switch (name) {
+      case "article_picker":
+        return {
+          structuredContent: {
+            kind: "picker",
+            userId: "author",
+            organizations: d.organizations,
+            organizationSlug: args.organizationSlug ?? "personal",
+            defaultSlug: "personal",
+            books: d.books,
+            bookId: args.bookId ?? "essays",
+            items: args.query ? [] : [article],
+            offset: 0,
+            nextOffset: null,
+            query: args.query,
+          },
+        };
+      case "remember_article":
+        return { structuredContent: { kind: "candidate", article, userId: "author" } };
+      case "read_article":
+        return { structuredContent: { kind: "reader", article, markdown: d.markdown } };
+      case "task_overview":
+        return { structuredContent: { kind: "overview", article, userId: "author" } };
+      case "list_materials":
+        return {
+          structuredContent: {
+            kind: "materials",
+            attached: true,
+            items: [{ title: "Walk along the canal", preview: "Field notes" }],
+          },
+        };
+      case "confirm_save":
+        return { structuredContent: { kind: "saved", label: "Saved", article } };
+      default:
+        throw Error(name);
+    }
+  }
+}

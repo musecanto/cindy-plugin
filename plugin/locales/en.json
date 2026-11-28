@@ -7,6 +7,9 @@
     "remember_article": {
       "description": "Keep a candidate on this device for the user to confirm in a specific task."
     },
+    "read_article": {
+      "description": "Read an article in the Cindy viewer without binding it to a task."
+    },
     "libraries": {
       "description": "List libraries when the user specifies a destination. Use a returned ID or omit it for the workspace inbox."
     },

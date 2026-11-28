@@ -82,7 +82,7 @@ async function connect(callId, expectedAccountId) {
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.3.0" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.3.2" },
   });
   if (init.protocolVersion !== protocol)
     throw new Error(t("This MuseCanto MCP protocol version is unsupported."));
@@ -189,22 +189,27 @@ function articleLocation(resource, organizationSlug) {
   };
 }
 
-async function readArticle(call, organizationSlug, documentId, full) {
+async function readArticle(call, organizationSlug, documentId, mode = "summary") {
+  const full = mode !== "summary";
   const read = (offset) =>
     call("get_document", {
       organizationSlug,
       documentId,
       offset,
       length: full ? 20000 : 1,
-      ...(full && offset === 0 && { checkMarkdownRoundTrip: true }),
+      ...(mode === "revision" && offset === 0 && { checkMarkdownRoundTrip: true }),
     });
   let page = await read(0);
   const article = page.resource;
   if (article.type !== "document" || !Number.isInteger(article.version))
     throw new Error(t("Select a regular article for this task."));
   if (!full) return article;
-  if (article.totalLength > 100000)
-    throw new Error(t("This article exceeds the revision size limit. Edit it in MuseCanto."));
+  if (article.totalLength > 100000) {
+    const message = mode === "reader"
+      ? t("This article is too long to preview here. Read it in MuseCanto.")
+      : t("This article exceeds the revision size limit. Edit it in MuseCanto.");
+    throw new Error(message);
+  }
   let markdown = article.markdown;
   while (page.nextOffset !== null) {
     if (
@@ -286,11 +291,17 @@ async function handle(msg, session) {
       items: page.items.filter((item) => item.type === "document"),
     };
   }
+  if (msg.tool === "read_article") {
+    const slug = required(args.organizationSlug, t("Workspace"));
+    required(args.userId, t("Account"));
+    const resource = await readArticle(call, slug, required(args.documentId, t("Article")), "reader");
+    return { kind: "reader", article: articleLocation(resource, slug), markdown: resource.markdown };
+  }
   if (msg.tool === "remember_article") {
     required(args.userId, t("Account"));
     const slug = required(args.organizationSlug, t("Workspace"));
     const article = articleLocation(
-      await readArticle(call, slug, required(args.documentId, t("Article")), false),
+      await readArticle(call, slug, required(args.documentId, t("Article"))),
       slug,
     );
     localStorage.setItem(candidateKey, JSON.stringify(article));
@@ -315,10 +326,10 @@ async function handle(msg, session) {
       throw new Error(t("The selected article has changed or is missing. Select it again."));
     return current;
   };
-  const readCurrent = async (full) => {
+  const readCurrent = async (mode) => {
     const target = checkCurrent();
     try {
-      return await readArticle(call, target.organizationSlug, target.id, full);
+      return await readArticle(call, target.organizationSlug, target.id, mode);
     } catch (error) {
       if (
         ["RESOURCE_NOT_FOUND", "organization:error.cannotAccess", "MCP_READ_NOT_ALLOWED"].includes(
@@ -375,7 +386,7 @@ async function handle(msg, session) {
       });
     }
     case "task_overview": {
-      const target = current && articleLocation(await readCurrent(false), current.organizationSlug);
+      const target = current && articleLocation(await readCurrent(), current.organizationSlug);
       const pending = state.pending;
       return show("overview", {
         article: target,
@@ -407,7 +418,6 @@ async function handle(msg, session) {
         call,
         required(space, "organizationSlug"),
         required(args.documentId, "documentId"),
-        false,
       );
       state.article = articleLocation(article, space);
       const candidate = JSON.parse(localStorage.getItem(candidateKey) || "null");
@@ -418,7 +428,7 @@ async function handle(msg, session) {
       return show("bound", { article: state.article });
     }
     case "current_article": {
-      const article = await readCurrent(true);
+      const article = await readCurrent("revision");
       return show("article", {
         article: articleLocation(article, current.organizationSlug),
         markdown: article.markdown,
@@ -466,7 +476,7 @@ async function handle(msg, session) {
     }
     case "propose_revision": {
       checkCurrent(required(args.documentId, "documentId"));
-      const article = await readCurrent(true);
+      const article = await readCurrent("revision");
       if (article.version !== args.baseRevision)
         throw new Error(t("DOCUMENT_CONFLICT: Generate the changes from the latest revision."));
       if (article.markdownRoundTrips !== true)
@@ -607,7 +617,7 @@ cindy.onHostMessage(async (msg) => {
   const session = msg.args?.session_context?.session_id;
   let result;
   try {
-    if (!session && !["article_picker", "remember_article"].includes(msg.tool))
+    if (!session && !["article_picker", "remember_article", "read_article"].includes(msg.tool))
       throw new Error(t("Send the first message, then open the article for this task."));
     const previous = tasks.get(session) || Promise.resolve();
     const operation = previous.catch(() => {}).then(() => handle(msg, session));

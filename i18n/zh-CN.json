@@ -13,6 +13,7 @@
   "The list was incomplete. Try again.": "列表加载不完整，请重试。",
   "Select a regular article for this task.": "请选择普通文章作为当前稿件。",
   "This article exceeds the revision size limit. Edit it in MuseCanto.": "这篇稿件超过整稿修订上限，请在 MuseCanto 网页中编辑。",
+  "This article is too long to preview here. Read it in MuseCanto.": "这篇稿件超过 Cindy 阅读预览上限，请在 MuseCanto 阅读。",
   "The article pages were incomplete. Read the article again.": "稿件分页不完整，请重新读稿。",
   "The article changed while it was being read. Read it again.": "读取期间原稿已变化，请重新读稿。",
   "The article content was incomplete. Read it again.": "稿件内容不完整，请重新读稿。",
@@ -85,6 +86,10 @@
   "Could not load the article. Try again.": "加载失败，请重试。",
   "Operation failed": "操作失败",
   "Open in MuseCanto": "在 MuseCanto 打开",
+  "Read in Cindy": "在 Cindy 阅读",
+  "Read only": "只读",
+  "Back to article details": "返回稿件信息",
+  "This article has no text yet.": "这篇稿件还没有正文。",
   "Before": "修改前",
   "(Added)": "（新增）",
   "After": "修改后",
@@ -113,7 +118,7 @@
   "Previous page": "上一页",
   "Next page": "下一页",
   "Article selected": "已暂选稿件",
-  "Open Current article in the target task header, then choose Use in this task.": "进入要使用这篇稿件的任务，点击标题栏的「当前稿件」，再点「在此任务选用」。",
+  "To use this article with AI, open a task with at least one message. In its header, choose Current article, then Use in this task.": "要让 AI 使用这篇稿件，请进入已有消息的任务，再点标题栏的「Current article（当前稿件）」→「在此任务选用」。",
   "Selected for this task": "已选为此任务的稿件",
   "View attached references": "查看关联素材",
   "This task has no article yet.": "此任务还没有绑定文章。",
@@ -140,5 +145,8 @@
   "MuseCanto account · {id}": "MuseCanto 账号 · {id}",
   "{workspace} · default": "{workspace} · 默认",
   "Completed · {operation}": "已完成 · {operation}",
-  "From the composer · {workspace}": "从输入框暂选 · {workspace}"
+  "From the composer · {workspace}": "从输入框暂选 · {workspace}",
+  "Automatic · {workspace}": "自动选择 · {workspace}",
+  "Automatic": "自动选择",
+  "Use your personal or only readable workspace.": "优先使用个人工作区，或唯一可读的工作区。"
 }

@@ -22,13 +22,19 @@ def build():
         shutil.rmtree(STAGE)
     STAGE.mkdir(parents=True)
     for name in ["ghost.json", "main.js", "settings.js", "settings.html", "settings.css",
-                 "icon.png", "ui/page.html", *manifest["locales"].values()]:
+                 "icon.png", "ui/page.html", "ui/controls.css", "ui/chooser.js", *manifest["locales"].values()]:
         source, target = SOURCE / name, STAGE / name
         target.parent.mkdir(parents=True, exist_ok=True)
         if name in {"main.js", "settings.js", "ui/page.html"}:
             text = source.read_text(encoding="utf-8")
             if text.count("/* @include-i18n */") != 1:
                 raise ValueError(f"Missing translation insertion point in {name}")
+            if name == "ui/page.html":
+                for asset in ["controls.css", "article.css", "chooser.js"]:
+                    marker = f"/* @include-{asset} */"
+                    if text.count(marker) != 1:
+                        raise ValueError(f"Missing {asset} insertion point in {name}")
+                    text = text.replace(marker, (SOURCE / "ui" / asset).read_text(encoding="utf-8"))
             target.write_text(text.replace("/* @include-i18n */", runtime), encoding="utf-8", newline="\n")
         elif name == manifest["icon"]:
             shutil.copyfile(source, target)

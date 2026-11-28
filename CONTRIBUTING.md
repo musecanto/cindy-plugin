@@ -6,7 +6,7 @@ Use English for commit messages, pull requests, and the primary documentation. L
 
 ## Verify a change
 
-Install development dependencies with `npm ci`, build with `python scripts/build.py`, then run `npm test`. Import the result into Cindy to check both an empty composer and an existing task. For interface changes, check English and Simplified Chinese, light and dark appearance, and a narrow window.
+Install development dependencies with `npm ci`, build with `python scripts/build.py`, then run `npm test`. For interface changes, install Chromium with `npx playwright install chromium` and run `npm run test:ui` to exercise the built views against a simulated host. Import the result into Cindy to check both an empty composer and an existing task. For interface changes, check English and Simplified Chinese, light and dark appearance, and a narrow window.
 
 Keep protocol keys, OAuth client identifiers, tool names, and persisted task IDs stable. When editing wording, update the English source, the corresponding Simplified Chinese messages, and the two READMEs as appropriate. Runtime language follows the host. Use named placeholders in translated messages, and keep user content outside translation keys.
 
