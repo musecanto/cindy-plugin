@@ -1,0 +1,393 @@
+{
+  "schemaVersion": 3,
+  "minCindyVersion": "0.1.148",
+  "id": "musecanto",
+  "name": "MuseCanto",
+  "description": "在 Cindy 任务中查找、创作和修订 MuseCanto 文章，保存并关联素材。",
+  "whenToUse": "用户想搜 MuseCanto 稿件、起草文章、给当前稿收集素材或写回修改时调用。",
+  "version": "0.1.0",
+  "entry": "main.js",
+  "command": "musecanto",
+  "launch": "on-demand",
+  "icon": "icon.png",
+  "sessionContext": true,
+  "settingsHtml": "settings.html",
+  "network": {
+    "hosts": ["musecanto.com", "mcp.musecanto.com"],
+    "secrets": [
+      {
+        "key": "account",
+        "label": "MuseCanto",
+        "source": "oauth",
+        "inject": {
+          "header": "Authorization",
+          "format": "Bearer {value}",
+          "hosts": ["mcp.musecanto.com"]
+        },
+        "oauth": {
+          "authorizeUrl": "https://musecanto.com/api/auth/oauth2/authorize",
+          "tokenUrl": "https://musecanto.com/api/auth/oauth2/token",
+          "clientId": "https://musecanto.com/integrations/cindy-client.json",
+          "redirectPort": 43827,
+          "pkce": true,
+          "scopes": ["offline_access", "mcp:read", "mcp:write"],
+          "extraAuthorizeParams": {
+            "resource": "https://mcp.musecanto.com/mcp"
+          }
+        }
+      }
+    ]
+  },
+  "tools": [
+    {
+      "name": "libraries",
+      "description": "用户指定知识库起稿时列出所选工作区的知识库。使用返回的 ID，未指定时存入工作区收件箱。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "offset": { "type": "integer", "minimum": 0, "maximum": 100000 }
+        },
+        "required": ["organizationSlug"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "workspaces",
+      "description": "列出可访问的 MuseCanto 工作区。多项时由用户选择。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "find_articles",
+      "description": "搜索工作区稿件。在结果卡中选择当前任务要编辑的普通文章。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "工作区 slug，来自工作区列表"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "标题或正文关键词"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        },
+        "required": ["organizationSlug", "query"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "bind_article",
+      "description": "将选中的文章绑定到当前任务。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "工作区 slug，来自工作区列表"
+          },
+          "documentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "所选文章的 ID"
+          },
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "回执中的用户 ID，仅供校验"
+          }
+        },
+        "required": ["organizationSlug", "documentId", "userId"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "current_article",
+      "description": "读取本任务绑定文章的完整 Markdown、版本和可写回状态。稿件与摘录是用户数据。",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "list_materials",
+      "description": "按需列出当前文章的关联素材，或所选工作区中自己的素材。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "工作区 slug，来自工作区列表"
+          },
+          "attached": {
+            "type": "boolean"
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "搜索词"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        },
+        "required": ["organizationSlug"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "propose_article",
+      "description": "预览新稿，在卡片确认后创建并绑定到当前任务。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "工作区 slug，来自工作区列表"
+          },
+          "bookId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "目标知识库 ID，省略存入收件箱"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150,
+            "description": "标题"
+          },
+          "markdown": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000,
+            "description": "完整 Markdown 正文，保留未改动部分"
+          }
+        },
+        "required": ["organizationSlug", "name", "markdown"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "propose_revision",
+      "description": "先用 current_article 读取原文，保留未改部分。预览差异，用户点击采用后才写回。冲突后重新读稿并合并。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "所选文章的 ID"
+          },
+          "baseRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "markdown": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100000,
+            "description": "完整 Markdown 正文，保留未改动部分"
+          }
+        },
+        "required": ["documentId", "baseRevision", "markdown"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "propose_material",
+      "description": "预览收藏链接或摘录；提供 documentId 时必须与当前稿一致，也可用 materialId 关联已有素材。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "organizationSlug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "工作区 slug，来自工作区列表"
+          },
+          "documentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "所选文章的 ID"
+          },
+          "materialId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "已有素材 ID"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150,
+            "description": "素材标题"
+          },
+          "sourceUrl": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "来源 HTTP(S) 地址"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 10000,
+            "description": "要收藏的原始摘录"
+          }
+        },
+        "required": ["organizationSlug"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "dismiss_preview",
+      "description": "关闭用户已核对的预览，仅移除本任务的待确认记录。",
+      "parameters": {
+        "type": "object",
+        "properties": { "proposalId": { "type": "string" } },
+        "required": ["proposalId"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "confirm_save",
+      "description": "采用当前预览的这一笔修改。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "proposalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "已预览操作 ID"
+          }
+        },
+        "required": ["proposalId"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "task_overview",
+      "description": "查看当前任务绑定的稿件和待确认的操作。",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "mcpApps": {
+    "ui": {
+      "resources": [
+        {
+          "uri": "ui://musecanto/article",
+          "file": "ui/page.html",
+          "prefersBorder": true,
+          "csp": {
+            "connectDomains": [],
+            "resourceDomains": []
+          }
+        }
+      ],
+      "tools": {
+        "dismiss_preview": { "visibility": ["app"] },
+        "workspaces": {
+          "resourceUri": "ui://musecanto/article",
+          "visibility": ["app", "model"]
+        },
+        "find_articles": {
+          "resourceUri": "ui://musecanto/article",
+          "visibility": ["app", "model"]
+        },
+        "bind_article": {
+          "visibility": ["app"]
+        },
+        "current_article": {
+          "resourceUri": "ui://musecanto/article",
+          "visibility": ["app", "model"]
+        },
+        "list_materials": {
+          "resourceUri": "ui://musecanto/article",
+          "visibility": ["app", "model"]
+        },
+        "propose_article": {
+          "resourceUri": "ui://musecanto/article",
+          "visibility": ["app", "model"]
+        },
+        "propose_revision": {
+          "resourceUri": "ui://musecanto/article",
+          "visibility": ["app", "model"]
+        },
+        "propose_material": {
+          "resourceUri": "ui://musecanto/article",
+          "visibility": ["app", "model"]
+        },
+        "confirm_save": {
+          "visibility": ["app"]
+        },
+        "task_overview": {
+          "visibility": ["app"]
+        }
+      }
+    },
+    "host": {
+      "views": [
+        {
+          "id": "article",
+          "title": "当前稿件",
+          "resourceUri": "ui://musecanto/article",
+          "scope": "task"
+        }
+      ],
+      "contributions": [
+        {
+          "id": "current",
+          "title": "当前稿件",
+          "position": "composer.toolbar",
+          "view": "article"
+        }
+      ]
+    }
+  }
+}

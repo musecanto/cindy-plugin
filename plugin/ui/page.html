@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>当前稿件 · MuseCanto</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font: 14px/1.55 var(--font-sans, system-ui, sans-serif);
+        color: var(--color-text-primary, CanvasText);
+        background: var(--color-background-primary, Canvas);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 16px;
+        overflow-wrap: anywhere;
+      }
+      header,
+      nav,
+      form {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      header {
+        justify-content: space-between;
+      }
+      h1,
+      h2,
+      p,
+      pre {
+        margin: 0;
+      }
+      h1 {
+        font-size: 18px;
+      }
+      h2 {
+        font-size: 16px;
+      }
+      main {
+        margin-top: 14px;
+        display: grid;
+        gap: 10px;
+      }
+      button,
+      input {
+        color: inherit;
+        font: inherit;
+        border: 1px solid var(--color-border-primary, GrayText);
+        border-radius: 6px;
+        padding: 6px 10px;
+        background: var(--color-background-secondary, Canvas);
+      }
+      button {
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.55;
+        cursor: wait;
+      }
+      input {
+        min-width: 0;
+        flex: 1;
+      }
+      section {
+        display: grid;
+        gap: 5px;
+        border-block-start: 1px solid var(--color-border-tertiary, GrayText);
+        padding-block: 10px;
+      }
+      pre {
+        font-family: inherit;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 20em;
+        overflow: auto;
+        padding: 8px;
+        border-inline-start: 2px solid currentColor;
+      }
+      small,
+      label {
+        color: var(--color-text-secondary, CanvasText);
+      }
+      #status {
+        margin-top: 8px;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>当前稿件</h1>
+      <nav id="nav"></nav>
+    </header>
+    <p id="status" role="status" aria-live="polite"></p>
+    <main id="view"></main>
+    <script type="module">
+      import { App } from "@modelcontextprotocol/ext-apps";
+      const app = new App(
+        { name: "MuseCanto", version: "0.1.0" },
+        {},
+        { autoResize: true },
+      );
+      const view = document.querySelector("#view"),
+        status = document.querySelector("#status"),
+        nav = document.querySelector("#nav");
+      const controller = new AbortController();
+      let busy = false;
+      function element(parent, tag, text) {
+        const node = document.createElement(tag);
+        if (text != null) node.textContent = text;
+        parent.append(node);
+        return node;
+      }
+      function button(parent, text, action) {
+        const node = element(parent, "button", text);
+        node.type = "button";
+        node.onclick = () => void run(action);
+        return node;
+      }
+      async function run(action) {
+        if (busy) return;
+        busy = true;
+        status.textContent = "正在处理…";
+        document
+          .querySelectorAll("button")
+          .forEach((node) => (node.disabled = true));
+        try {
+          await action();
+          status.textContent = "";
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          busy = false;
+          document
+            .querySelectorAll("button")
+            .forEach((node) => (node.disabled = false));
+        }
+      }
+      async function call(name, args = {}) {
+        const result = await app.callServerTool(
+          { name, arguments: args },
+          { signal: controller.signal, timeout: 120000 },
+        );
+        if (result.isError || !result.structuredContent)
+          throw new Error(result.content?.[0]?.text || "操作失败");
+        return result.structuredContent;
+      }
+      async function display(name, args) {
+        const data = await call(name, args);
+        render(data);
+        if (data.kind === "bound" || data.kind === "saved") {
+          // The backend receipt remains valid if the view closes during this notification.
+          await app
+            .updateModelContext({
+              structuredContent: {
+                operation: data.kind,
+                article: data.article,
+                savedResourceId: data.resourceId,
+                organizationSlug:
+                  data.organizationSlug ?? data.article?.organizationSlug,
+              },
+            })
+            .catch(() => {});
+        }
+      }
+      function article(parent, a) {
+        const box = element(parent, "section");
+        element(
+          box,
+          "small",
+          [
+            a.organizationSlug,
+            a.book,
+            a.version != null ? "版本 " + a.version : "",
+          ]
+            .filter(Boolean)
+            .join(" / "),
+        );
+        element(box, "h2", a.name);
+        const url = new URL(a.url);
+        if (url.origin === "https://musecanto.com")
+          button(box, "在 MuseCanto 打开", () =>
+            app.openLink({ url: url.href }),
+          );
+      }
+      function proposal(p) {
+        const box = element(view, "section");
+        element(
+          box,
+          "small",
+          [
+            p.organizationSlug,
+            p.destination,
+            p.version != null ? "版本 " + p.version : "",
+          ]
+            .filter(Boolean)
+            .join(" / "),
+        );
+        element(box, "h2", p.title || p.label);
+        if (p.diff) {
+          element(box, "small", "从第 " + p.diff.line + " 行开始");
+          element(box, "strong", "修改前");
+          element(box, "pre", p.diff.before || "（新增）");
+          element(box, "strong", "修改后");
+          element(box, "pre", p.diff.after || "（删除）");
+        }
+        if (p.text) element(box, "pre", p.text);
+        if (p.sourceUrl) element(box, "p", p.sourceUrl);
+        button(box, p.label, () =>
+          display("confirm_save", { proposalId: p.proposalId }),
+        );
+        if (p.attempted)
+          element(
+            box,
+            "small",
+            "上次保存的结果待核对。重试可取回原操作的结果。",
+          );
+        button(box, p.attempted ? "已核对结果，关闭预览" : "放弃此预览", () =>
+          display("dismiss_preview", { proposalId: p.proposalId }),
+        );
+      }
+      function searchForm(organizationSlug) {
+        view.replaceChildren();
+        element(view, "small", organizationSlug);
+        const form = element(view, "form");
+        const query = element(form, "input");
+        query.required = true;
+        query.maxLength = 200;
+        query.setAttribute("aria-label", "稿件关键词");
+        query.placeholder = "标题或正文关键词";
+        element(form, "button", "搜索");
+        form.onsubmit = (event) => {
+          event.preventDefault();
+          if (query.value.trim())
+            void run(() =>
+              display("find_articles", {
+                organizationSlug,
+                query: query.value.trim(),
+              }),
+            );
+        };
+        query.focus();
+      }
+      function render(data) {
+        view.replaceChildren();
+        status.textContent = "";
+        switch (data.kind) {
+          case "overview":
+          case "bound":
+          case "article":
+          case "saved":
+            if (data.kind === "saved")
+              element(view, "strong", "已完成 · " + data.label);
+            if (data.article) {
+              article(view, data.article);
+              button(view, "查看关联素材", () =>
+                display("list_materials", {
+                  organizationSlug: data.article.organizationSlug,
+                  attached: true,
+                }),
+              );
+            } else if (data.kind === "overview")
+              element(view, "p", "选择工作区，搜索要在这个任务中编辑的稿件。");
+            if (data.pending) proposal(data.pending);
+            if (data.kind === "article") {
+              if (!data.editable)
+                element(view, "small", "保留原稿，可将修改另存为新稿。");
+              element(view, "pre", data.markdown);
+            }
+            if (data.kind === "saved")
+              element(
+                view,
+                "small",
+                [data.organizationSlug, data.destination]
+                  .filter(Boolean)
+                  .join(" / "),
+              );
+            break;
+          case "workspaces":
+            element(view, "h2", "选择工作区");
+            for (const item of data.items)
+              button(view, item.name + " · " + item.slug, () =>
+                searchForm(item.slug),
+              );
+            if (!data.items.length)
+              element(view, "p", "当前账号没有可选工作区。");
+            if (data.nextOffset != null)
+              button(view, "下一页工作区", () =>
+                display("workspaces", { offset: data.nextOffset }),
+              );
+            break;
+          case "search":
+            element(view, "small", data.organizationSlug + " / " + data.query);
+            for (const item of data.items) {
+              const row = element(view, "section");
+              element(row, "small", item.bookSlug + " / " + item.type);
+              element(row, "h2", item.name);
+              element(row, "p", item.excerpt);
+              if (item.type === "document")
+                button(row, "选用此稿", () =>
+                  display("bind_article", {
+                    organizationSlug: data.organizationSlug,
+                    documentId: item.id,
+                    userId: data.userId,
+                  }),
+                );
+            }
+            if (!data.items.length) element(view, "p", "没有匹配的稿件。");
+            if (data.nextOffset != null)
+              button(view, "下一页结果", () =>
+                display("find_articles", {
+                  organizationSlug: data.organizationSlug,
+                  query: data.query,
+                  offset: data.nextOffset,
+                }),
+              );
+            button(view, "换关键词", () => searchForm(data.organizationSlug));
+            break;
+          case "materials":
+            element(view, "h2", data.attached ? "关联素材" : "我的素材库");
+            for (const item of data.items) {
+              const row = element(view, "section");
+              element(row, "strong", item.title || item.sourceUrl || item.kind);
+              element(row, "p", item.preview);
+            }
+            if (!data.items.length) element(view, "p", "这里还没有素材。");
+            if (data.nextOffset != null)
+              button(view, "下一页素材", () =>
+                display("list_materials", {
+                  organizationSlug: data.organizationSlug,
+                  attached: data.attached,
+                  query: data.query,
+                  offset: data.nextOffset,
+                }),
+              );
+            break;
+          case "proposal":
+            proposal(data);
+            break;
+          default:
+            status.textContent = "请重新打开当前稿件。";
+        }
+      }
+      function theme() {
+        const context = app.getHostContext() || {};
+        if (context.theme)
+          document.documentElement.style.colorScheme = context.theme;
+        for (const [key, value] of Object.entries(
+          context.styles?.variables || {},
+        ))
+          document.documentElement.style.setProperty(key, value);
+      }
+      app.ontoolresult = (result) => {
+        if (result.isError)
+          status.textContent = result.content?.[0]?.text || "操作失败";
+        else if (result.structuredContent) render(result.structuredContent);
+      };
+      app.onhostcontextchanged = theme;
+      app.onteardown = async () => {
+        controller.abort();
+        return {};
+      };
+      try {
+        await app.connect();
+        theme();
+        button(nav, "选稿", () => display("workspaces"));
+        button(nav, "刷新当前稿", () => display("task_overview"));
+        if (app.getHostContext()?.cindy?.source?.viewId === "article")
+          await run(() => display("task_overview"));
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    </script>
+  </body>
+</html>
