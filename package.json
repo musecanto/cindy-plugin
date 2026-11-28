@@ -1,0 +1,14 @@
+{
+  "name": "@musecanto/cindy-plugin",
+  "private": true,
+  "type": "module",
+  "description": "MuseCanto writing integration for Cindy Desktop",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build": "python scripts/build.py"
+  }
+}

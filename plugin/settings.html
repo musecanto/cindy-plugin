@@ -1,25 +1,25 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>MuseCanto 账号</title>
+    <title data-i18n="MuseCanto account">MuseCanto account</title>
     <link rel="stylesheet" href="settings.css" />
   </head>
   <body>
-    <fieldset id="controls" aria-label="MuseCanto 账号与工作区">
+    <fieldset id="controls" data-i18n-aria="MuseCanto account and workspace" aria-label="MuseCanto account and workspace">
       <header>
-        <h2>账号与工作区</h2>
-        <button id="refresh" type="button">刷新</button>
+        <h2 data-i18n="Account and workspace">Account and workspace</h2>
+        <button id="refresh" type="button" data-i18n="Refresh">Refresh</button>
       </header>
       <div id="accounts"></div>
       <div id="workspace"></div>
       <details id="connections">
-        <summary>连接 MuseCanto 账号</summary>
-        <p>只读连接可浏览稿件；创作连接还可在确认后保存修改和素材。</p>
+        <summary data-i18n="Connect a MuseCanto account">Connect a MuseCanto account</summary>
+        <p data-i18n="Read-only access lets you browse. Writing access also lets you save changes and references after review.">Read-only access lets you browse. Writing access also lets you save changes and references after review.</p>
         <div class="actions">
-          <button id="read" type="button">只读连接</button
-          ><button id="write" type="button">创作连接</button>
+          <button id="read" type="button" data-i18n="Connect read-only">Connect read-only</button
+          ><button id="write" type="button" data-i18n="Connect with writing access">Connect with writing access</button>
         </div>
       </details>
     </fieldset>

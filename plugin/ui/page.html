@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>当前稿件 · MuseCanto</title>
+    <title data-i18n="Current article · MuseCanto">Current article · MuseCanto</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -209,16 +209,17 @@
   </head>
   <body>
     <header>
-      <h1>当前稿件</h1>
+      <h1 data-i18n="Current article">Current article</h1>
       <nav id="nav"></nav>
     </header>
     <p id="status" role="status" aria-live="polite"></p>
-    <button type="button" id="retry" hidden>重试</button>
+    <button type="button" id="retry" hidden data-i18n="Retry">Retry</button>
     <main id="view"></main>
     <script type="module">
       import { App } from "@modelcontextprotocol/ext-apps";
+      /* @include-i18n */
       const app = new App(
-        { name: "MuseCanto", version: "0.2.0" },
+        { name: "MuseCanto", version: "0.3.0" },
         {},
         { autoResize: true },
       );
@@ -244,7 +245,7 @@
         busy = true;
         document.querySelector("#retry").hidden = true;
         view.setAttribute("aria-busy", "true");
-        status.textContent = "正在加载…";
+        status.textContent = t("Loading…");
         document
           .querySelectorAll("button")
           .forEach((node) => (node.disabled = true));
@@ -252,7 +253,7 @@
           await action();
           status.textContent = "";
         } catch (error) {
-          status.textContent = error.message || "加载失败，请重试。";
+          status.textContent = error.message || t("Could not load the article. Try again.");
           retryAction = action;
           document.querySelector("#retry").hidden = false;
         } finally {
@@ -269,7 +270,7 @@
           { signal: controller.signal, timeout: 120000 },
         );
         if (result.isError || !result.structuredContent)
-          throw new Error(result.content?.[0]?.text || "操作失败");
+          throw new Error(result.content?.[0]?.text || t("Operation failed"));
         return result.structuredContent;
       }
       async function display(name, args) {
@@ -300,6 +301,7 @@
       }
       const heading = document.querySelector("h1");
       let globalPicker = false;
+      let lastData;
       let retryAction;
       function article(parent, a) {
         const box = element(parent, "section");
@@ -309,7 +311,7 @@
           [
             a.organizationSlug,
             a.book,
-            a.version != null ? "版本 " + a.version : "",
+            a.version != null ? t("Revision {version}", {version: a.version}) : "",
           ]
             .filter(Boolean)
             .join(" / "),
@@ -317,7 +319,7 @@
         element(box, "h2", a.name);
         const url = safeLink(a.url);
         if (url)
-          button(box, "在 MuseCanto 打开", () =>
+          button(box, t("Open in MuseCanto"), () =>
             app.openLink({ url: url.href }),
           );
       }
@@ -329,18 +331,18 @@
           [
             p.organizationSlug,
             p.destination,
-            p.version != null ? "版本 " + p.version : "",
+            p.version != null ? t("Revision {version}", {version: p.version}) : "",
           ]
             .filter(Boolean)
             .join(" / "),
         );
         element(box, "h2", p.title || p.label);
         if (p.diff) {
-          element(box, "small", "从第 " + p.diff.line + " 行开始");
-          element(box, "strong", "修改前");
-          element(box, "pre", p.diff.before || "（新增）");
-          element(box, "strong", "修改后");
-          element(box, "pre", p.diff.after || "（删除）");
+          element(box, "small", t("Starting at line {line}", {line: p.diff.line}));
+          element(box, "strong", t("Before"));
+          element(box, "pre", p.diff.before || t("(Added)"));
+          element(box, "strong", t("After"));
+          element(box, "pre", p.diff.after || t("(Removed)"));
         }
         if (p.text) element(box, "pre", p.text);
         if (p.sourceUrl) element(box, "p", p.sourceUrl);
@@ -348,16 +350,16 @@
           element(
             box,
             "small",
-            "上次保存的结果待核对。重试可取回原操作的结果。",
+            t("The previous save is unconfirmed. Retry to retrieve its original result."),
           );
         const actions = element(box, "div");
         actions.className = "actions";
-        button(actions, p.attempted ? "重试上次保存" : p.label, () =>
+        button(actions, p.attempted ? t("Retry previous save") : p.label, () =>
           display("confirm_save", { proposalId: p.proposalId }),
         ).className = "primary";
         button(
           actions,
-          p.attempted ? "已核对结果，关闭预览" : "放弃此预览",
+          p.attempted ? t("Result verified; close preview") : t("Dismiss preview"),
           () => display("dismiss_preview", { proposalId: p.proposalId }),
         );
       }
@@ -398,13 +400,13 @@
                 item.bookSlug,
               Number.isNaN(stamp.getTime())
                 ? null
-                : stamp.toLocaleDateString("zh-CN") + " 更新",
+                : t("Updated {date}", {date: stamp.toLocaleDateString(locale)}),
             ]
               .filter(Boolean)
               .join(" · "),
           );
           if (item.excerpt) element(row, "p", item.excerpt);
-          button(row, globalPicker ? "暂选此稿" : "选用此稿", () =>
+          button(row, globalPicker ? t("Keep for a task") : t("Use this article"), () =>
             display(globalPicker ? "remember_article" : "bind_article", {
               organizationSlug: data.organizationSlug,
               documentId: item.id,
@@ -414,12 +416,12 @@
         }
       }
       function picker(data) {
-        heading.textContent = "选稿";
+        heading.textContent = t("Article picker");
         if (!data.organizations.length) {
           element(
             view,
             "p",
-            "当前账号还没有可读工作区，请在 MuseCanto 核对成员资格。",
+            t("No readable workspaces. Check your membership in MuseCanto."),
           );
           return;
         }
@@ -431,31 +433,31 @@
         };
         selectField(
           filters,
-          "工作区",
+          t("Workspace"),
           data.organizations.map((org) => ({
             value: org.slug,
-            label: org.name + (org.slug === data.defaultSlug ? " · 默认" : ""),
+            label: org.slug === data.defaultSlug ? t("{workspace} · default", {workspace: org.name}) : org.name,
           })),
           data.organizationSlug,
           (slug) => pick({ userId: data.userId, organizationSlug: slug }),
-          "请选择工作区",
+          t("Choose a workspace"),
         );
         if (!data.organizationSlug) {
           element(
             view,
             "p",
-            "选择要浏览的工作区，也可以在插件设置里指定默认工作区。",
+            t("Choose a workspace to browse. You can also set a default in the plugin settings."),
           );
           return;
         }
         if (!data.query && data.books.length)
           selectField(
             filters,
-            "知识库",
+            t("Library"),
             data.books.map((book) => ({ value: book.id, label: book.name })),
             data.bookId,
             (bookId) => pick({ ...base, bookId }),
-            "请选择知识库",
+            t("Choose a library"),
           );
         const form = element(view, "form");
         form.setAttribute("role", "search");
@@ -463,9 +465,9 @@
         input.type = "search";
         input.maxLength = 200;
         input.value = data.query || "";
-        input.placeholder = "搜索整个工作区的标题或正文";
+        input.placeholder = t("Search titles and text across the workspace");
         input.setAttribute("aria-label", input.placeholder);
-        element(form, "button", "搜索").type = "submit";
+        element(form, "button", t("Search")).type = "submit";
         form.onsubmit = (event) => {
           event.preventDefault();
           void run(() =>
@@ -473,45 +475,46 @@
           );
         };
         if (data.query)
-          button(form, "清除搜索", () =>
+          button(form, t("Clear search"), () =>
             pick({ ...base, bookId: data.bookId }),
           );
-        element(view, "strong", data.query ? "搜索结果" : "最近更新");
+        element(view, "strong", data.query ? t("Search results") : t("Recently updated"));
         rows(data);
         if (!data.items.length)
           element(
             view,
             "p",
             data.nextOffset !== null
-              ? "本页没有普通文章，可继续翻页。"
+              ? t("This page has no regular articles. Continue to the next page.")
               : data.query
-                ? "没有匹配的文章，试试更短的关键词。"
-                : "这里还没有普通文章，可以切换知识库或搜索整个工作区。",
+                ? t("No matches. Try a shorter keyword.")
+                : t("No regular articles here. Switch libraries or search the workspace."),
           );
         const pages = element(view, "nav");
-        pages.setAttribute("aria-label", "稿件分页");
+        pages.setAttribute("aria-label", t("Article pages"));
         const move = (offset) =>
           pick({ ...base, bookId: data.bookId, query: data.query, offset });
         if (data.offset > 0)
-          button(pages, "上一页", () => move(Math.max(0, data.offset - 10)));
+          button(pages, t("Previous page"), () => move(Math.max(0, data.offset - 10)));
         if (data.nextOffset != null)
-          button(pages, "下一页", () => move(data.nextOffset));
+          button(pages, t("Next page"), () => move(data.nextOffset));
       }
       function render(data) {
+        lastData = data;
         view.replaceChildren();
         status.textContent = "";
-        heading.textContent = "当前稿件";
+        heading.textContent = t("Current article");
         switch (data.kind) {
           case "picker":
             picker(data);
             break;
           case "candidate":
-            heading.textContent = "已暂选稿件";
+            heading.textContent = t("Article selected");
             article(view, data.article);
             element(
               view,
               "p",
-              "进入要使用这篇稿件的任务，点击标题栏的「当前稿件」，再点「在此任务选用」。",
+              t("Open Current article in the target task header, then choose Use in this task."),
             );
             break;
           case "overview":
@@ -519,19 +522,19 @@
           case "article":
           case "saved":
             if (data.kind === "bound")
-              element(view, "strong", "已选为此任务的稿件");
+              element(view, "strong", t("Selected for this task"));
             if (data.kind === "saved")
-              element(view, "strong", "已完成 · " + data.label);
+              element(view, "strong", t("Completed · {operation}", {operation: data.label}));
             if (data.article) {
               article(view, data.article);
-              button(view, "查看关联素材", () =>
+              button(view, t("View attached references"), () =>
                 display("list_materials", {
                   organizationSlug: data.article.organizationSlug,
                   attached: true,
                 }),
               );
             } else if (data.kind === "overview")
-              element(view, "p", "此任务还没有绑定文章。");
+              element(view, "p", t("This task has no article yet."));
             if (
               data.candidate &&
               (data.candidate.id !== data.article?.id ||
@@ -542,10 +545,10 @@
               element(
                 box,
                 "small",
-                "从输入框暂选 · " + data.candidate.organizationSlug,
+                t("From the composer · {workspace}", {workspace: data.candidate.organizationSlug}),
               );
               element(box, "h2", data.candidate.name);
-              button(box, "在此任务选用", () =>
+              button(box, t("Use in this task"), () =>
                 display("bind_article", {
                   userId: data.userId,
                   organizationSlug: data.candidate.organizationSlug,
@@ -556,7 +559,7 @@
             if (data.pending) proposal(data.pending);
             if (data.kind === "article") {
               if (!data.editable)
-                element(view, "small", "保留原稿，可将修改另存为新稿。");
+                element(view, "small", t("Keep the original formatting by saving your changes as a new article."));
               element(view, "pre", data.markdown);
             }
             if (data.kind === "saved")
@@ -569,15 +572,15 @@
               );
             break;
           case "workspaces":
-            element(view, "h2", "选择工作区");
+            element(view, "h2", t("Choose workspace"));
             for (const item of data.items)
               button(view, item.name + " · " + item.slug, () =>
                 pick({ organizationSlug: item.slug, userId: data.userId }),
               );
             if (!data.items.length)
-              element(view, "p", "当前账号没有可选工作区。");
+              element(view, "p", t("No workspaces are available for this account."));
             if (data.nextOffset != null)
-              button(view, "下一页工作区", () =>
+              button(view, t("More workspaces"), () =>
                 display("workspaces", { offset: data.nextOffset }),
               );
             break;
@@ -585,16 +588,16 @@
             element(view, "small", data.organizationSlug + " / " + data.query);
             rows(data);
             if (!data.items.some((item) => item.type === "document"))
-              element(view, "p", "本页没有匹配的普通文章。");
+              element(view, "p", t("No matching articles on this page."));
             if (data.nextOffset != null)
-              button(view, "下一页结果", () =>
+              button(view, t("More results"), () =>
                 display("find_articles", {
                   organizationSlug: data.organizationSlug,
                   query: data.query,
                   offset: data.nextOffset,
                 }),
               );
-            button(view, "继续查找", () =>
+            button(view, t("Continue searching"), () =>
               pick({
                 organizationSlug: data.organizationSlug,
                 query: data.query,
@@ -603,15 +606,15 @@
             );
             break;
           case "materials":
-            element(view, "h2", data.attached ? "关联素材" : "我的素材库");
+            element(view, "h2", data.attached ? t("Attached references") : t("My references"));
             for (const item of data.items) {
               const row = element(view, "section");
               element(row, "strong", item.title || item.sourceUrl || item.kind);
               element(row, "p", item.preview);
             }
-            if (!data.items.length) element(view, "p", "这里还没有素材。");
+            if (!data.items.length) element(view, "p", t("No references yet."));
             if (data.nextOffset != null)
-              button(view, "下一页素材", () =>
+              button(view, t("More references"), () =>
                 display("list_materials", {
                   organizationSlug: data.organizationSlug,
                   attached: data.attached,
@@ -621,15 +624,28 @@
               );
             break;
           case "proposal":
-            heading.textContent = "确认预览";
+            heading.textContent = t("Review changes");
             proposal(data);
             break;
           default:
-            status.textContent = "请重新打开当前稿件。";
+            status.textContent = t("Reopen Current article.");
         }
+      }
+      function renderNavigation() {
+        nav.replaceChildren();
+        button(nav, globalPicker ? t("Choose another article") : t("Article picker"), () => pick());
+        if (!globalPicker)
+          button(nav, t("Current article"), () => display("task_overview"));
       }
       function theme() {
         const context = app.getHostContext() || {};
+        const previous = locale;
+        setLocale(context.locale);
+        if (previous !== locale) {
+          localizePage();
+          if (lastData) render(lastData);
+          if (nav.childElementCount) renderNavigation();
+        }
         if (context.theme)
           document.documentElement.style.colorScheme = context.theme;
         for (const [key, value] of Object.entries(
@@ -639,7 +655,7 @@
       }
       app.ontoolresult = (result) => {
         if (result.isError)
-          status.textContent = result.content?.[0]?.text || "操作失败";
+          status.textContent = result.content?.[0]?.text || t("Operation failed");
         else if (result.structuredContent) render(result.structuredContent);
       };
       app.onhostcontextchanged = theme;
@@ -654,9 +670,7 @@
         globalPicker = viewId === "picker";
         document.querySelector("#retry").onclick = () =>
           retryAction && void run(retryAction);
-        button(nav, globalPicker ? "重新选稿" : "选稿", () => pick());
-        if (!globalPicker)
-          button(nav, "当前稿件", () => display("task_overview"));
+        renderNavigation();
         if (globalPicker) await run(() => pick());
         else if (viewId === "article")
           await run(() => display("task_overview"));

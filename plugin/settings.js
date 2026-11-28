@@ -1,3 +1,4 @@
+/* @include-i18n */
 const notice = document.querySelector("#status");
 const panel = document.querySelector("#accounts");
 const workspace = document.querySelector("#workspace");
@@ -21,12 +22,12 @@ async function change(path, method, body) {
   if (response.status === 204) return;
   const result = await response.json().catch(() => ({}));
   if (!response.ok || result.ok === false)
-    throw new Error(result.detail || result.error || "账号操作失败，请重试。");
+    throw new Error(result.detail || result.error || t("The account operation failed. Try again."));
   return result;
 }
 async function readProfile(accountId) {
   const wake = await fetch("/wake");
-  if (!wake.ok) throw new Error("无法启动插件，请刷新重试。");
+  if (!wake.ok) throw new Error(t("Could not start the plugin. Refresh to try again."));
   const channel = new BroadcastChannel("musecanto.settings");
   const id = crypto.randomUUID();
   const request = channel.postMessage.bind(channel, {
@@ -47,7 +48,7 @@ async function readProfile(accountId) {
       });
       retry = setInterval(request, 450);
       timeout = setTimeout(
-        () => reject(new Error("账号信息加载超时，请刷新重试。")),
+        () => reject(new Error(t("Loading the account took too long. Refresh to try again."))),
         30000,
       );
       request();
@@ -67,14 +68,12 @@ function addAction(row, text, action) {
 async function accounts() {
   workspace.replaceChildren();
   const response = await fetch("/oauth");
-  if (!response.ok) throw new Error("无法读取账号列表，请刷新重试。");
-  const list =
-    (await response.json()).find((entry) => entry.key === "account")
-      ?.accounts || [];
+  if (!response.ok) throw new Error(t("Could not load the account list. Refresh to try again."));
+  const list = (await response.json()).find((entry) => entry.key === "account")?.accounts || [];
   panel.replaceChildren();
   connections.open = !list.length;
   if (!list.length) {
-    element(panel, "p", "尚未连接账号");
+    element(panel, "p", t("No accounts connected"));
     return;
   }
   let current;
@@ -83,54 +82,45 @@ async function accounts() {
     row.className = "account";
     const info = element(row, "div");
     const label =
-      typeof account.label === "string" && account.label !== "null"
-        ? account.label.trim()
-        : "";
+      typeof account.label === "string" && account.label !== "null" ? account.label.trim() : "";
     const title = element(
       info,
       "strong",
       label ||
         localStorage.getItem("musecanto.account-name." + account.id) ||
         (account.isDefault
-          ? "MuseCanto 账号"
-          : "MuseCanto 账号 · " + account.id.slice(-6)),
+          ? t("MuseCanto account")
+          : t("MuseCanto account · {id}", { id: account.id.slice(-6) })),
     );
     const status = element(
       info,
       "small",
       [
-        account.isDefault ? "默认账号" : "备用账号",
-        account.status === "expired" ? "授权已过期" : "已连接",
+        account.isDefault ? t("Default account") : t("Other account"),
+        account.status === "expired" ? t("Authorization expired") : t("Connected"),
       ].join(" · "),
     );
-    if (account.isDefault && account.status === "connected")
-      current = { account, title, status };
+    if (account.isDefault && account.status === "connected") current = { account, title, status };
     if (!account.isDefault)
       addAction(
         row,
-        "设为默认",
-        () =>
-          void run(() =>
-            change("/oauth/account/default", "POST", { accountId: account.id }),
-          ),
+        t("Set as default"),
+        () => void run(() => change("/oauth/account/default", "POST", { accountId: account.id })),
       );
-    const disconnect = addAction(row, "断开", () => {
+    const disconnect = addAction(row, t("Disconnect"), () => {
       disconnect.hidden = true;
       const confirm = element(row, "span");
       confirm.className = "actions";
       addAction(
         confirm,
-        "确认断开本机连接",
+        t("Confirm disconnect on this device"),
         () =>
           void run(async () => {
-            await change(
-              "/oauth/account/accounts/" + encodeURIComponent(account.id),
-              "DELETE",
-            );
+            await change("/oauth/account/accounts/" + encodeURIComponent(account.id), "DELETE");
             localStorage.removeItem("musecanto.account-name." + account.id);
           }),
       );
-      addAction(confirm, "取消", () => {
+      addAction(confirm, t("Cancel"), () => {
         confirm.remove();
         disconnect.hidden = false;
         disconnect.focus();
@@ -144,30 +134,28 @@ async function accounts() {
   const profile = await readProfile(current.account.id);
   current.title.textContent = profile.user.name || current.title.textContent;
   if (profile.user.name)
-    localStorage.setItem(
-      "musecanto.account-name." + current.account.id,
-      profile.user.name,
-    );
-  current.status.textContent =
-    "默认账号 · " +
-    (profile.scopes.includes("mcp:write") ? "创作权限" : "只读权限");
+    localStorage.setItem("musecanto.account-name." + current.account.id, profile.user.name);
+  current.status.textContent = t("Default account · {access}", {
+    access: profile.scopes.includes("mcp:write") ? t("Writing access") : t("Read-only access"),
+  });
   if (!profile.organizations.length) {
-    element(workspace, "p", "此账号还没有可读工作区。");
+    element(workspace, "p", t("This account has no readable workspaces."));
     return;
   }
-  const label = element(workspace, "label", "默认工作区");
+  const label = element(workspace, "label", t("Default workspace"));
   const select = element(label, "select");
-  select.setAttribute("aria-label", "默认工作区");
-  const auto = element(select, "option", "自动（个人或唯一工作区）");
+  select.setAttribute("aria-label", t("Default workspace"));
+  const auto = element(select, "option", t("Automatic (personal or only workspace)"));
   auto.value = "";
   for (const org of profile.organizations)
     element(select, "option", org.name + " · " + org.slug).value = org.slug;
   const key = "musecanto.workspace." + profile.user.id;
-  select.value = profile.defaultSlug || "";
+  const preferred = localStorage.getItem(key);
+  select.value = profile.organizations.some((org) => org.slug === preferred) ? preferred : "";
   select.addEventListener("change", () => {
     if (select.value) localStorage.setItem(key, select.value);
     else localStorage.removeItem(key);
-    notice.textContent = "已保存，将用于下次选稿。";
+    notice.textContent = t("Saved. This workspace will be used next time you choose an article.");
   });
 }
 async function run(action) {
@@ -175,13 +163,15 @@ async function run(action) {
   busy = true;
   document.querySelector("#controls").disabled = true;
   document.body.setAttribute("aria-busy", "true");
-  notice.textContent = action ? "正在处理账号连接…" : "正在读取账号与工作区…";
+  notice.textContent = action
+    ? t("Updating the connection…")
+    : t("Loading account and workspaces…");
   try {
     if (action) await action();
     await accounts();
     notice.textContent = "";
   } catch (error) {
-    notice.textContent = error.message || "请刷新后重试。";
+    notice.textContent = error.message || t("Refresh to try again.");
   } finally {
     busy = false;
     document.querySelector("#controls").disabled = false;
@@ -200,10 +190,16 @@ function connect(write) {
   });
 }
 document.querySelector("#refresh").addEventListener("click", () => void run());
-document
-  .querySelector("#read")
-  .addEventListener("click", () => void connect(false));
-document
-  .querySelector("#write")
-  .addEventListener("click", () => void connect(true));
-void run();
+document.querySelector("#read").addEventListener("click", () => void connect(false));
+document.querySelector("#write").addEventListener("click", () => void connect(true));
+async function initializeSettings() {
+  try {
+    const { context } = await (await fetch("/app-context")).json();
+    setLocale(context?.uiLocale ?? context?.locale);
+  } catch {
+    /* English is the fallback when host language is unavailable. */
+  }
+  localizePage();
+  await run();
+}
+void initializeSettings();

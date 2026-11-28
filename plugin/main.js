@@ -1,3 +1,4 @@
+/* @include-i18n */
 const endpoint = "https://mcp.musecanto.com/mcp";
 const protocol = "2025-11-25";
 const replayWindow = 24 * 60 * 60 * 1000;
@@ -5,7 +6,7 @@ const tasks = new Map();
 
 function required(value, name, max = 200) {
   if (typeof value !== "string" || !value.trim() || value.length > max) {
-    throw new Error("请检查字段 " + name + "（最多 " + max + " 个字符）。");
+    throw new Error(t("Check {field} (maximum {max} characters).", { field: name, max }));
   }
   return value;
 }
@@ -25,25 +26,25 @@ function rpcReply(body, id) {
             .join("\n");
           return data ? [JSON.parse(data)] : [];
         });
-  const reply = messages.find(
-    (message) => message.jsonrpc === "2.0" && message.id === id,
-  );
+  const reply = messages.find((message) => message.jsonrpc === "2.0" && message.id === id);
   if (!reply || reply.error || !reply.result)
-    throw new Error("MuseCanto 未返回完整的操作结果。请核对连接后重试。");
+    throw new Error(
+      t("MuseCanto returned an incomplete result. Check the connection and try again."),
+    );
   return reply.result;
 }
 
 async function connect(callId, expectedAccountId) {
   const accountResponse = await fetch("/oauth");
-  if (!accountResponse.ok) throw new Error("无法读取 Cindy 账号设置。");
+  if (!accountResponse.ok) throw new Error(t("Could not load the Cindy account settings."));
   const secrets = await accountResponse.json();
   const account = secrets
     .find((item) => item.key === "account")
     ?.accounts.find((item) => item.isDefault);
   if (expectedAccountId && expectedAccountId !== account?.id)
-    throw new Error("默认账号已切换，请刷新账号信息。");
+    throw new Error(t("The default account has changed. Refresh the account details."));
   if (account?.status !== "connected")
-    throw new Error("请先在插件设置中连接 MuseCanto 账号。");
+    throw new Error(t("Connect your MuseCanto account in the plugin settings first."));
   async function request(method, params, notify = false) {
     const id = crypto.randomUUID();
     const response = await cindy.fetch({
@@ -64,26 +65,27 @@ async function connect(callId, expectedAccountId) {
       }),
     });
     if (!response.ok)
-      throw new Error(response.message || "连接 MuseCanto 失败，请重试。");
+      throw new Error(response.message || t("Could not connect to MuseCanto. Try again."));
     if (response.status === 401)
-      throw new Error("授权已失效，请重新连接 MuseCanto。");
+      throw new Error(t("Your authorization has expired. Reconnect to MuseCanto."));
     if (response.status === 403)
-      throw new Error("MuseCanto 拒绝访问，请核对授权范围和工作区成员资格。");
+      throw new Error(t("Access denied. Check your permissions and workspace membership."));
     if (response.truncated || response.status < 200 || response.status >= 300)
       throw new Error(
-        "MuseCanto 请求未完成（HTTP " +
-          response.status +
-          "）。请稍后重试同一操作。",
+        t(
+          "MuseCanto could not complete the request (HTTP {status}). Retry the same operation later.",
+          { status: response.status },
+        ),
       );
     if (!notify) return rpcReply(response.body, id);
   }
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.2.0" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.3.0" },
   });
   if (init.protocolVersion !== protocol)
-    throw new Error("MuseCanto MCP 协议版本不兼容。");
+    throw new Error(t("This MuseCanto MCP protocol version is unsupported."));
   await request("notifications/initialized", {}, true);
   return async (name, args) => {
     const result = await request("tools/call", { name, arguments: args });
@@ -96,12 +98,14 @@ async function connect(callId, expectedAccountId) {
       }
       if (detail?.code === "DOCUMENT_CONFLICT")
         throw new Error(
-          "DOCUMENT_CONFLICT：原稿已有新版本，请重新读稿、合并差异并重新确认。",
+          t(
+            "DOCUMENT_CONFLICT: The article has changed. Read the latest revision, reconcile the edits, and review again.",
+          ),
         );
       const error = new Error(
         [
           detail?.code,
-          detail?.message || "MuseCanto 操作失败，请检查权限和目标。",
+          detail?.message || t("The operation failed. Check your permissions and the destination."),
           detail?.requestId,
         ]
           .filter(Boolean)
@@ -110,14 +114,11 @@ async function connect(callId, expectedAccountId) {
       error.code = detail?.code;
       error.definitive = Boolean(
         detail?.code &&
-        !["INTERNAL_ERROR", "OPERATION_FAILED", "EXECUTION_TIMEOUT"].includes(
-          detail.code,
-        ),
+        !["INTERNAL_ERROR", "OPERATION_FAILED", "EXECUTION_TIMEOUT"].includes(detail.code),
       );
       throw error;
     }
-    if (!result.structuredContent)
-      throw new Error("MuseCanto 返回的数据不完整。");
+    if (!result.structuredContent) throw new Error(t("MuseCanto returned incomplete data."));
     return result.structuredContent;
   };
 }
@@ -130,18 +131,14 @@ async function listAll(call, tool, args = {}) {
     items.push(...page.items);
     if (page.nextOffset == null) return items;
     if (!Number.isInteger(page.nextOffset) || page.nextOffset <= offset)
-      throw new Error("列表加载不完整，请重试。");
+      throw new Error(t("The list was incomplete. Try again."));
     offset = page.nextOffset;
   }
 }
 
 async function workspaceProfile(call, identity) {
-  const organizations = (await listAll(call, "list_organizations")).filter(
-    (item) => item.canRead,
-  );
-  const preferred = localStorage.getItem(
-    "musecanto.workspace." + identity.user.id,
-  );
+  const organizations = (await listAll(call, "list_organizations")).filter((item) => item.canRead);
+  const preferred = localStorage.getItem("musecanto.workspace." + identity.user.id);
   const selected =
     organizations.find((org) => org.slug === preferred) ||
     organizations.find((org) => org.isPersonal) ||
@@ -156,12 +153,7 @@ if (typeof BroadcastChannel !== "undefined") {
   const reply = channel.postMessage.bind(channel);
   const requests = new Set();
   channel.addEventListener("message", async ({ data }) => {
-    if (
-      data?.type !== "profile" ||
-      typeof data.id !== "string" ||
-      !data.accountId
-    )
-      return;
+    if (data?.type !== "profile" || typeof data.id !== "string" || !data.accountId) return;
     reply({ id: data.id, type: "received" });
     if (requests.has(data.id)) return;
     requests.add(data.id);
@@ -209,10 +201,10 @@ async function readArticle(call, organizationSlug, documentId, full) {
   let page = await read(0);
   const article = page.resource;
   if (article.type !== "document" || !Number.isInteger(article.version))
-    throw new Error("请选择普通文章作为当前稿件。");
+    throw new Error(t("Select a regular article for this task."));
   if (!full) return article;
   if (article.totalLength > 100000)
-    throw new Error("这篇稿件超过整稿修订上限，请在 MuseCanto 网页中编辑。");
+    throw new Error(t("This article exceeds the revision size limit. Edit it in MuseCanto."));
   let markdown = article.markdown;
   while (page.nextOffset !== null) {
     if (
@@ -220,18 +212,18 @@ async function readArticle(call, organizationSlug, documentId, full) {
       page.nextOffset !== markdown.length ||
       markdown.length >= article.totalLength
     )
-      throw new Error("稿件分页不完整，请重新读稿。");
+      throw new Error(t("The article pages were incomplete. Read the article again."));
     page = await read(page.nextOffset);
     if (
       page.resource.id !== article.id ||
       page.resource.version !== article.version ||
       !page.resource.markdown
     )
-      throw new Error("读取期间原稿已变化，请重新读稿。");
+      throw new Error(t("The article changed while it was being read. Read it again."));
     markdown += page.resource.markdown;
   }
   if (markdown.length !== article.totalLength)
-    throw new Error("稿件内容不完整，请重新读稿。");
+    throw new Error(t("The article content was incomplete. Read it again."));
   return { ...article, markdown };
 }
 
@@ -261,21 +253,17 @@ async function handle(msg, session) {
   const userId = identity.user.id;
   const candidateKey = "musecanto.candidate." + userId;
   if (args.userId && args.userId !== userId)
-    throw new Error("账号已切换，请重新打开选稿页。");
+    throw new Error(t("The account has changed. Reopen the article picker."));
   if (msg.tool === "article_picker") {
     const profile = await workspaceProfile(call, identity);
     const slug = args.organizationSlug ?? profile.defaultSlug;
     const org = profile.organizations.find((item) => item.slug === slug);
     if (args.organizationSlug && !org)
-      throw new Error("已失去这个工作区的访问权限，请重新选稿。");
-    const books = org
-      ? await listAll(call, "list_books", { organizationSlug: org.slug })
-      : [];
-    const book = args.bookId
-      ? books.find((item) => item.id === args.bookId)
-      : books[0];
+      throw new Error(t("You no longer have access to this workspace. Choose another workspace."));
+    const books = org ? await listAll(call, "list_books", { organizationSlug: org.slug }) : [];
+    const book = args.bookId ? books.find((item) => item.id === args.bookId) : books[0];
     if (args.bookId && !book)
-      throw new Error("这个知识库已不可用，请重新选稿。");
+      throw new Error(t("This library is unavailable. Choose another library."));
     const query = args.query?.trim();
     const offset = args.offset ?? 0;
     const paging = { organizationSlug: slug, offset, limit: 10 };
@@ -299,19 +287,17 @@ async function handle(msg, session) {
     };
   }
   if (msg.tool === "remember_article") {
-    required(args.userId, "账号");
-    const slug = required(args.organizationSlug, "工作区");
+    required(args.userId, t("Account"));
+    const slug = required(args.organizationSlug, t("Workspace"));
     const article = articleLocation(
-      await readArticle(call, slug, required(args.documentId, "稿件"), false),
+      await readArticle(call, slug, required(args.documentId, t("Article")), false),
       slug,
     );
     localStorage.setItem(candidateKey, JSON.stringify(article));
     return { kind: "candidate", article, userId };
   }
   if (!session)
-    throw new Error(
-      "先在 Cindy 发送第一条消息，再从任务标题栏打开「当前稿件」。",
-    );
+    throw new Error(t("Send a message in Cindy, then open Current article from the task header."));
   const legacyKey = "musecanto.task." + session;
   const key = "musecanto.binding." + JSON.stringify([userId, session]);
   let state = JSON.parse(localStorage.getItem(key) || "null");
@@ -325,12 +311,8 @@ async function handle(msg, session) {
   const current = state.article;
   const space = args.organizationSlug;
   const checkCurrent = (id) => {
-    if (
-      !current ||
-      (id && id !== current.id) ||
-      (space && space !== current.organizationSlug)
-    )
-      throw new Error("当前任务的稿件已变化或尚未选定，请重新选择。");
+    if (!current || (id && id !== current.id) || (space && space !== current.organizationSlug))
+      throw new Error(t("The selected article has changed or is missing. Select it again."));
     return current;
   };
   const readCurrent = async (full) => {
@@ -339,11 +321,9 @@ async function handle(msg, session) {
       return await readArticle(call, target.organizationSlug, target.id, full);
     } catch (error) {
       if (
-        [
-          "RESOURCE_NOT_FOUND",
-          "organization:error.cannotAccess",
-          "MCP_READ_NOT_ALLOWED",
-        ].includes(error.code)
+        ["RESOURCE_NOT_FOUND", "organization:error.cannotAccess", "MCP_READ_NOT_ALLOWED"].includes(
+          error.code,
+        )
       ) {
         delete state.article;
         delete state.pending;
@@ -354,13 +334,17 @@ async function handle(msg, session) {
   };
   const checkWritable = () => {
     if (!identity.scopes.includes("mcp:write"))
-      throw new Error("当前连接为只读，请在插件设置中选择创作授权。");
+      throw new Error(
+        t("This connection is read-only. Connect with writing access in the plugin settings."),
+      );
   };
   const show = (kind, fields) => ({ kind, userId, ...fields });
   function propose(tool, input, preview) {
     checkWritable();
     if (state.pending?.attempted && !state.pending.receipt)
-      throw new Error("上一次保存结果待核对，请先从当前稿件页重试原操作。");
+      throw new Error(
+        t("A save is awaiting confirmation. Retry that operation from Current article first."),
+      );
     const id = crypto.randomUUID();
     state.pending = {
       id,
@@ -382,10 +366,7 @@ async function handle(msg, session) {
       return show("libraries", { organizationSlug: space, ...page });
     }
     case "workspaces": {
-      const { organizations, defaultSlug } = await workspaceProfile(
-        call,
-        identity,
-      );
+      const { organizations, defaultSlug } = await workspaceProfile(call, identity);
       const offset = args.offset ?? 0;
       return show("workspaces", {
         items: organizations.slice(offset, offset + 20),
@@ -394,9 +375,7 @@ async function handle(msg, session) {
       });
     }
     case "task_overview": {
-      const target =
-        current &&
-        articleLocation(await readCurrent(false), current.organizationSlug);
+      const target = current && articleLocation(await readCurrent(false), current.organizationSlug);
       const pending = state.pending;
       return show("overview", {
         article: target,
@@ -421,11 +400,9 @@ async function handle(msg, session) {
       return show("search", { ...page, organizationSlug: space, query });
     }
     case "bind_article": {
-      if (args.userId !== userId) throw new Error("账号已切换，请重新搜索。");
+      if (args.userId !== userId) throw new Error(t("The account has changed. Search again."));
       if (state.pending && !state.pending.receipt)
-        throw new Error(
-          "当前稿件还有待确认的预览，请先保存或关闭预览，再切换稿件。",
-        );
+        throw new Error(t("Save or dismiss the pending preview before switching articles."));
       const article = await readArticle(
         call,
         required(space, "organizationSlug"),
@@ -433,9 +410,7 @@ async function handle(msg, session) {
         false,
       );
       state.article = articleLocation(article, space);
-      const candidate = JSON.parse(
-        localStorage.getItem(candidateKey) || "null",
-      );
+      const candidate = JSON.parse(localStorage.getItem(candidateKey) || "null");
       if (candidate?.id === article.id && candidate.organizationSlug === space)
         localStorage.removeItem(candidateKey);
       delete state.pending;
@@ -480,9 +455,9 @@ async function handle(msg, session) {
               bookId: args.bookId,
             })
           ).resource.name
-        : "内容收件箱";
+        : t("Content inbox");
       return propose("create_document", input, {
-        label: "创建并绑定新稿",
+        label: t("Create and use article"),
         organizationSlug: space,
         title: name,
         destination,
@@ -493,11 +468,13 @@ async function handle(msg, session) {
       checkCurrent(required(args.documentId, "documentId"));
       const article = await readCurrent(true);
       if (article.version !== args.baseRevision)
-        throw new Error("DOCUMENT_CONFLICT：请基于最新版本重新生成修改。");
+        throw new Error(t("DOCUMENT_CONFLICT: Generate the changes from the latest revision."));
       if (article.markdownRoundTrips !== true)
-        throw new Error("原稿的格式尚未确认可无损写回，请保留原稿并另存新稿。");
+        throw new Error(
+          t("The original formatting may be lost. Save the changes as a new article."),
+        );
       const markdown = required(args.markdown, "markdown", 100000);
-      if (markdown === article.markdown) throw new Error("稿件内容没有变化。");
+      if (markdown === article.markdown) throw new Error(t("The article has no changes."));
       return propose(
         "update_document",
         {
@@ -507,7 +484,7 @@ async function handle(msg, session) {
           markdown,
         },
         {
-          label: "采用修改",
+          label: t("Apply changes"),
           organizationSlug: current.organizationSlug,
           title: article.name,
           version: article.version,
@@ -521,10 +498,10 @@ async function handle(msg, session) {
       const input = { organizationSlug: space, documentId: target?.id };
       const preview = {
         organizationSlug: space,
-        destination: target?.name || "我的素材库",
+        destination: target?.name || t("My references"),
       };
       if (args.materialId) {
-        if (!target) throw new Error("请选择要关联素材的文章。");
+        if (!target) throw new Error(t("Select the article to attach the reference to."));
         const { resource } = await call("get_reference_material", {
           organizationSlug: space,
           materialId: args.materialId,
@@ -534,19 +511,16 @@ async function handle(msg, session) {
           { ...input, materialId: resource.id },
           {
             ...preview,
-            label: "关联已有素材",
+            label: t("Attach existing reference"),
             title: resource.title || resource.kind,
             text: resource.text || resource.sourceUrl,
           },
         );
       }
       const sourceUrl = args.sourceUrl;
-      if (
-        sourceUrl &&
-        !["https:", "http:"].includes(new URL(sourceUrl).protocol)
-      )
-        throw new Error("请输入 HTTP(S) 来源网址。");
-      if (!sourceUrl && !args.text) throw new Error("请提供摘录或链接。");
+      if (sourceUrl && !["https:", "http:"].includes(new URL(sourceUrl).protocol))
+        throw new Error(t("Enter an HTTP or HTTPS source URL."));
+      if (!sourceUrl && !args.text) throw new Error(t("Provide an excerpt or a link."));
       const material = {
         kind: args.text ? "text" : "link",
         title: args.title,
@@ -558,7 +532,7 @@ async function handle(msg, session) {
         { ...input, material },
         {
           ...preview,
-          label: target ? "保存并关联素材" : "收藏素材",
+          label: target ? t("Save and attach reference") : t("Save reference"),
           title: args.title,
           text: args.text,
           sourceUrl,
@@ -567,7 +541,7 @@ async function handle(msg, session) {
     }
     case "dismiss_preview": {
       if (state.pending?.id !== args.proposalId)
-        throw new Error("此预览已失效。");
+        throw new Error(t("This preview is no longer available."));
       delete state.pending;
       persist();
       return show("overview", { article: current });
@@ -576,17 +550,17 @@ async function handle(msg, session) {
       checkWritable();
       const p = state.pending;
       if (!p || p.id !== args.proposalId)
-        throw new Error("此预览已失效，请打开最新预览。");
+        throw new Error(t("This preview is no longer available. Open the latest preview."));
       if (p.receipt) return p.receipt;
       if (Date.now() - p.time >= replayWindow) {
         delete state.pending;
         persist();
         throw new Error(
-          "预览已过期，请先在 MuseCanto 核对结果，再发起新的操作。",
+          t("This preview has expired. Verify the result in MuseCanto before starting again."),
         );
       }
       if (p.boundId !== (current?.id ?? null))
-        throw new Error("稿件已切换，请重新预览。");
+        throw new Error(t("The selected article has changed. Review the preview again."));
       p.attempted = true;
       persist();
       let result;
@@ -600,10 +574,7 @@ async function handle(msg, session) {
         throw error;
       }
       if (["create_document", "update_document"].includes(p.tool))
-        state.article = articleLocation(
-          result.resource,
-          p.input.organizationSlug,
-        );
+        state.article = articleLocation(result.resource, p.input.organizationSlug);
       p.receipt = show("saved", {
         article: state.article,
         label: p.preview.label,
@@ -617,17 +588,27 @@ async function handle(msg, session) {
       return p.receipt;
     }
     default:
-      throw new Error("未知的 MuseCanto 操作。");
+      throw new Error(t("Unknown MuseCanto operation."));
   }
 }
 
+const localeReady = cindy
+  .request({ kind: "app-context" })
+  .then((result) => setLocale(result.context?.uiLocale ?? result.context?.locale))
+  .catch(() => {});
+
 cindy.onHostMessage(async (msg) => {
+  if (msg.type === "host-context-changed") {
+    setLocale(msg.context?.uiLocale ?? msg.context?.locale);
+    return;
+  }
+  await localeReady;
   if (msg.type !== "tool-call") return;
   const session = msg.args?.session_context?.session_id;
   let result;
   try {
     if (!session && !["article_picker", "remember_article"].includes(msg.tool))
-      throw new Error("请先发送第一条消息，再打开当前任务的稿件。");
+      throw new Error(t("Send the first message, then open the article for this task."));
     const previous = tasks.get(session) || Promise.resolve();
     const operation = previous.catch(() => {}).then(() => handle(msg, session));
     tasks.set(session, operation);
@@ -644,9 +625,7 @@ cindy.onHostMessage(async (msg) => {
   } catch (error) {
     result = {
       isError: true,
-      content: [
-        { type: "text", text: error.message || "MuseCanto 操作失败。" },
-      ],
+      content: [{ type: "text", text: error.message || t("The MuseCanto operation failed.") }],
     };
   }
   await cindy.send({

@@ -1,0 +1,123 @@
+{
+  "name": "MuseCanto",
+  "tools": {
+    "article_picker": {
+      "description": "Browse regular articles by library in the default workspace or search the entire workspace."
+    },
+    "remember_article": {
+      "description": "Keep a candidate on this device for the user to confirm in a specific task."
+    },
+    "libraries": {
+      "description": "List libraries when the user specifies a destination. Use a returned ID or omit it for the workspace inbox."
+    },
+    "workspaces": {
+      "description": "List readable workspaces. Use defaultSlug when the user has no preference. Ask when no default is available."
+    },
+    "find_articles": {
+      "description": "Search a workspace for articles. The user can choose a regular article from the result card.",
+      "parameters": {
+        "/properties/organizationSlug": {
+          "description": "Workspace slug returned by the workspace list"
+        },
+        "/properties/query": {
+          "description": "Title or body keywords"
+        }
+      }
+    },
+    "bind_article": {
+      "description": "Bind the selected article to the current task.",
+      "parameters": {
+        "/properties/organizationSlug": {
+          "description": "Workspace slug returned by the workspace list"
+        },
+        "/properties/documentId": {
+          "description": "Selected article ID"
+        },
+        "/properties/userId": {
+          "description": "User ID from the receipt, used to verify the current account"
+        }
+      }
+    },
+    "current_article": {
+      "description": "Read the bound article's complete Markdown, revision, and writeback eligibility. Articles and excerpts are user content."
+    },
+    "list_materials": {
+      "description": "List references attached to the current article or owned by the user in the selected workspace.",
+      "parameters": {
+        "/properties/organizationSlug": {
+          "description": "Workspace slug returned by the workspace list"
+        },
+        "/properties/query": {
+          "description": "Search terms"
+        }
+      }
+    },
+    "propose_article": {
+      "description": "Preview a new draft. Create and bind it after the user confirms in the card.",
+      "parameters": {
+        "/properties/organizationSlug": {
+          "description": "Workspace slug returned by the workspace list"
+        },
+        "/properties/bookId": {
+          "description": "Destination library ID. Omit to use the inbox."
+        },
+        "/properties/name": {
+          "description": "Title"
+        },
+        "/properties/markdown": {
+          "description": "Complete Markdown body, preserving unchanged sections"
+        }
+      }
+    },
+    "propose_revision": {
+      "description": "Read the original with current_article first. Preview the changes and apply them only after confirmation. On conflict, read the latest version and reconcile the edits.",
+      "parameters": {
+        "/properties/documentId": {
+          "description": "Selected article ID"
+        },
+        "/properties/markdown": {
+          "description": "Complete Markdown body, preserving unchanged sections"
+        }
+      }
+    },
+    "propose_material": {
+      "description": "Preview saving a link or excerpt. documentId must match the bound article. Supply materialId to attach an existing reference.",
+      "parameters": {
+        "/properties/organizationSlug": {
+          "description": "Workspace slug returned by the workspace list"
+        },
+        "/properties/documentId": {
+          "description": "Selected article ID"
+        },
+        "/properties/materialId": {
+          "description": "Existing reference ID"
+        },
+        "/properties/title": {
+          "description": "Reference title"
+        },
+        "/properties/sourceUrl": {
+          "description": "HTTP or HTTPS source URL"
+        },
+        "/properties/text": {
+          "description": "Original excerpt to save"
+        }
+      }
+    },
+    "dismiss_preview": {
+      "description": "Dismiss a reviewed preview and clear the pending record for this task."
+    },
+    "confirm_save": {
+      "description": "Apply the specific operation shown in the current preview.",
+      "parameters": {
+        "/properties/proposalId": {
+          "description": "Reviewed operation ID"
+        }
+      }
+    },
+    "task_overview": {
+      "description": "Show the article and pending operation for this task."
+    }
+  },
+  "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
+  "whenToUse": "Use when someone wants to find a MuseCanto article, start a draft, collect references, or save reviewed changes."
+}

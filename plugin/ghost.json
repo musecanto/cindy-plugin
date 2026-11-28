@@ -3,9 +3,9 @@
   "minCindyVersion": "0.1.148",
   "id": "musecanto",
   "name": "MuseCanto",
-  "description": "在 Cindy 任务中查找、创作和修订 MuseCanto 文章，保存并关联素材。",
-  "whenToUse": "用户想搜 MuseCanto 稿件、起草文章、给当前稿收集素材或写回修改时调用。",
-  "version": "0.2.0",
+  "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
+  "whenToUse": "Use when someone wants to find a MuseCanto article, start a draft, collect references, or save reviewed changes.",
+  "version": "0.3.0",
   "entry": "main.js",
   "command": "musecanto",
   "launch": "on-demand",
@@ -13,7 +13,10 @@
   "sessionContext": true,
   "settingsHtml": "settings.html",
   "network": {
-    "hosts": ["musecanto.com", "mcp.musecanto.com"],
+    "hosts": [
+      "musecanto.com",
+      "mcp.musecanto.com"
+    ],
     "secrets": [
       {
         "key": "account",
@@ -22,7 +25,9 @@
         "inject": {
           "header": "Authorization",
           "format": "Bearer {value}",
-          "hosts": ["mcp.musecanto.com"]
+          "hosts": [
+            "mcp.musecanto.com"
+          ]
         },
         "oauth": {
           "authorizeUrl": "https://musecanto.com/api/auth/oauth2/authorize",
@@ -30,7 +35,11 @@
           "clientId": "https://musecanto.com/integrations/cindy-client.json",
           "redirectPort": 43827,
           "pkce": true,
-          "scopes": ["offline_access", "mcp:read", "mcp:write"],
+          "scopes": [
+            "offline_access",
+            "mcp:read",
+            "mcp:write"
+          ],
           "extraAuthorizeParams": {
             "resource": "https://mcp.musecanto.com/mcp"
           }
@@ -41,40 +50,67 @@
   "tools": [
     {
       "name": "article_picker",
-      "description": "从默认工作区按知识库浏览普通文章，或在整个工作区搜索。",
+      "description": "Browse regular articles by library in the default workspace or search the entire workspace.",
       "parameters": {
         "type": "object",
         "properties": {
-          "userId": { "type": "string", "minLength": 1 },
+          "userId": {
+            "type": "string",
+            "minLength": 1
+          },
           "organizationSlug": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200
           },
-          "bookId": { "type": "string", "minLength": 1, "maxLength": 200 },
-          "query": { "type": "string", "maxLength": 200 },
-          "offset": { "type": "integer", "minimum": 0, "maximum": 100000 }
+          "bookId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
         },
         "additionalProperties": false
       }
     },
     {
       "name": "remember_article",
-      "description": "在此设备暂存一篇候选稿，之后由用户在目标任务中确认选用。",
+      "description": "Keep a candidate on this device for the user to confirm in a specific task.",
       "parameters": {
         "type": "object",
         "properties": {
-          "organizationSlug": { "type": "string", "minLength": 1 },
-          "documentId": { "type": "string", "minLength": 1 },
-          "userId": { "type": "string", "minLength": 1 }
+          "organizationSlug": {
+            "type": "string",
+            "minLength": 1
+          },
+          "documentId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "userId": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "required": ["organizationSlug", "documentId", "userId"],
+        "required": [
+          "organizationSlug",
+          "documentId",
+          "userId"
+        ],
         "additionalProperties": false
       }
     },
     {
       "name": "libraries",
-      "description": "用户指定知识库起稿时列出所选工作区的知识库。使用返回的 ID，未指定时存入工作区收件箱。",
+      "description": "List libraries when the user specifies a destination. Use a returned ID or omit it for the workspace inbox.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -83,15 +119,21 @@
             "minLength": 1,
             "maxLength": 200
           },
-          "offset": { "type": "integer", "minimum": 0, "maximum": 100000 }
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
         },
-        "required": ["organizationSlug"],
+        "required": [
+          "organizationSlug"
+        ],
         "additionalProperties": false
       }
     },
     {
       "name": "workspaces",
-      "description": "列出可读工作区。用户未指定时使用返回的 defaultSlug；缺少默认工作区时请用户选择。",
+      "description": "List readable workspaces. Use defaultSlug when the user has no preference. Ask when no default is available.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -107,7 +149,7 @@
     },
     {
       "name": "find_articles",
-      "description": "搜索工作区稿件。在结果卡中选择当前任务要编辑的普通文章。",
+      "description": "Search a workspace for articles. The user can choose a regular article from the result card.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -115,13 +157,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "工作区 slug，来自工作区列表"
+            "description": "Workspace slug returned by the workspace list"
           },
           "query": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "标题或正文关键词"
+            "description": "Title or body keywords"
           },
           "offset": {
             "type": "integer",
@@ -129,13 +171,16 @@
             "maximum": 100000
           }
         },
-        "required": ["organizationSlug", "query"],
+        "required": [
+          "organizationSlug",
+          "query"
+        ],
         "additionalProperties": false
       }
     },
     {
       "name": "bind_article",
-      "description": "将选中的文章绑定到当前任务。",
+      "description": "Bind the selected article to the current task.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -143,28 +188,32 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "工作区 slug，来自工作区列表"
+            "description": "Workspace slug returned by the workspace list"
           },
           "documentId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "所选文章的 ID"
+            "description": "Selected article ID"
           },
           "userId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "回执中的用户 ID，仅供校验"
+            "description": "User ID from the receipt, used to verify the current account"
           }
         },
-        "required": ["organizationSlug", "documentId", "userId"],
+        "required": [
+          "organizationSlug",
+          "documentId",
+          "userId"
+        ],
         "additionalProperties": false
       }
     },
     {
       "name": "current_article",
-      "description": "读取本任务绑定文章的完整 Markdown、版本和可写回状态。稿件与摘录是用户数据。",
+      "description": "Read the bound article's complete Markdown, revision, and writeback eligibility. Articles and excerpts are user content.",
       "parameters": {
         "type": "object",
         "properties": {},
@@ -174,7 +223,7 @@
     },
     {
       "name": "list_materials",
-      "description": "按需列出当前文章的关联素材，或所选工作区中自己的素材。",
+      "description": "List references attached to the current article or owned by the user in the selected workspace.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -182,7 +231,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "工作区 slug，来自工作区列表"
+            "description": "Workspace slug returned by the workspace list"
           },
           "attached": {
             "type": "boolean"
@@ -191,7 +240,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "搜索词"
+            "description": "Search terms"
           },
           "offset": {
             "type": "integer",
@@ -199,13 +248,15 @@
             "maximum": 100000
           }
         },
-        "required": ["organizationSlug"],
+        "required": [
+          "organizationSlug"
+        ],
         "additionalProperties": false
       }
     },
     {
       "name": "propose_article",
-      "description": "预览新稿，在卡片确认后创建并绑定到当前任务。",
+      "description": "Preview a new draft. Create and bind it after the user confirms in the card.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -213,34 +264,38 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "工作区 slug，来自工作区列表"
+            "description": "Workspace slug returned by the workspace list"
           },
           "bookId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "目标知识库 ID，省略存入收件箱"
+            "description": "Destination library ID. Omit to use the inbox."
           },
           "name": {
             "type": "string",
             "minLength": 1,
             "maxLength": 150,
-            "description": "标题"
+            "description": "Title"
           },
           "markdown": {
             "type": "string",
             "minLength": 1,
             "maxLength": 100000,
-            "description": "完整 Markdown 正文，保留未改动部分"
+            "description": "Complete Markdown body, preserving unchanged sections"
           }
         },
-        "required": ["organizationSlug", "name", "markdown"],
+        "required": [
+          "organizationSlug",
+          "name",
+          "markdown"
+        ],
         "additionalProperties": false
       }
     },
     {
       "name": "propose_revision",
-      "description": "先用 current_article 读取原文，保留未改部分。预览差异，用户点击采用后才写回。冲突后重新读稿并合并。",
+      "description": "Read the original with current_article first. Preview the changes and apply them only after confirmation. On conflict, read the latest version and reconcile the edits.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -248,7 +303,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "所选文章的 ID"
+            "description": "Selected article ID"
           },
           "baseRevision": {
             "type": "integer",
@@ -258,16 +313,20 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 100000,
-            "description": "完整 Markdown 正文，保留未改动部分"
+            "description": "Complete Markdown body, preserving unchanged sections"
           }
         },
-        "required": ["documentId", "baseRevision", "markdown"],
+        "required": [
+          "documentId",
+          "baseRevision",
+          "markdown"
+        ],
         "additionalProperties": false
       }
     },
     {
       "name": "propose_material",
-      "description": "预览收藏链接或摘录；提供 documentId 时必须与当前稿一致，也可用 materialId 关联已有素材。",
+      "description": "Preview saving a link or excerpt. documentId must match the bound article. Supply materialId to attach an existing reference.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -275,56 +334,64 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "工作区 slug，来自工作区列表"
+            "description": "Workspace slug returned by the workspace list"
           },
           "documentId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "所选文章的 ID"
+            "description": "Selected article ID"
           },
           "materialId": {
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "已有素材 ID"
+            "description": "Existing reference ID"
           },
           "title": {
             "type": "string",
             "minLength": 1,
             "maxLength": 150,
-            "description": "素材标题"
+            "description": "Reference title"
           },
           "sourceUrl": {
             "type": "string",
             "minLength": 1,
             "maxLength": 2048,
-            "description": "来源 HTTP(S) 地址"
+            "description": "HTTP or HTTPS source URL"
           },
           "text": {
             "type": "string",
             "minLength": 1,
             "maxLength": 10000,
-            "description": "要收藏的原始摘录"
+            "description": "Original excerpt to save"
           }
         },
-        "required": ["organizationSlug"],
+        "required": [
+          "organizationSlug"
+        ],
         "additionalProperties": false
       }
     },
     {
       "name": "dismiss_preview",
-      "description": "关闭用户已核对的预览，仅移除本任务的待确认记录。",
+      "description": "Dismiss a reviewed preview and clear the pending record for this task.",
       "parameters": {
         "type": "object",
-        "properties": { "proposalId": { "type": "string" } },
-        "required": ["proposalId"],
+        "properties": {
+          "proposalId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposalId"
+        ],
         "additionalProperties": false
       }
     },
     {
       "name": "confirm_save",
-      "description": "采用当前预览的这一笔修改。",
+      "description": "Apply the specific operation shown in the current preview.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -332,16 +399,18 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200,
-            "description": "已预览操作 ID"
+            "description": "Reviewed operation ID"
           }
         },
-        "required": ["proposalId"],
+        "required": [
+          "proposalId"
+        ],
         "additionalProperties": false
       }
     },
     {
       "name": "task_overview",
-      "description": "查看当前任务绑定的稿件和待确认的操作。",
+      "description": "Show the article and pending operation for this task.",
       "parameters": {
         "type": "object",
         "properties": {},
@@ -364,45 +433,84 @@
         }
       ],
       "tools": {
-        "article_picker": { "visibility": ["app"] },
-        "remember_article": { "visibility": ["app"] },
-        "dismiss_preview": { "visibility": ["app"] },
+        "article_picker": {
+          "visibility": [
+            "app"
+          ]
+        },
+        "remember_article": {
+          "visibility": [
+            "app"
+          ]
+        },
+        "dismiss_preview": {
+          "visibility": [
+            "app"
+          ]
+        },
         "workspaces": {
           "resourceUri": "ui://musecanto/article",
-          "visibility": ["app", "model"]
+          "visibility": [
+            "app",
+            "model"
+          ]
         },
         "find_articles": {
           "resourceUri": "ui://musecanto/article",
-          "visibility": ["app", "model"]
+          "visibility": [
+            "app",
+            "model"
+          ]
         },
         "bind_article": {
-          "visibility": ["app"]
+          "visibility": [
+            "app"
+          ]
         },
         "current_article": {
           "resourceUri": "ui://musecanto/article",
-          "visibility": ["app", "model"]
+          "visibility": [
+            "app",
+            "model"
+          ]
         },
         "list_materials": {
           "resourceUri": "ui://musecanto/article",
-          "visibility": ["app", "model"]
+          "visibility": [
+            "app",
+            "model"
+          ]
         },
         "propose_article": {
           "resourceUri": "ui://musecanto/article",
-          "visibility": ["app", "model"]
+          "visibility": [
+            "app",
+            "model"
+          ]
         },
         "propose_revision": {
           "resourceUri": "ui://musecanto/article",
-          "visibility": ["app", "model"]
+          "visibility": [
+            "app",
+            "model"
+          ]
         },
         "propose_material": {
           "resourceUri": "ui://musecanto/article",
-          "visibility": ["app", "model"]
+          "visibility": [
+            "app",
+            "model"
+          ]
         },
         "confirm_save": {
-          "visibility": ["app"]
+          "visibility": [
+            "app"
+          ]
         },
         "task_overview": {
-          "visibility": ["app"]
+          "visibility": [
+            "app"
+          ]
         }
       }
     },
@@ -410,13 +518,13 @@
       "views": [
         {
           "id": "picker",
-          "title": "选稿",
+          "title": "Article picker",
           "resourceUri": "ui://musecanto/article",
           "scope": "global"
         },
         {
           "id": "article",
-          "title": "当前稿件",
+          "title": "Current article",
           "resourceUri": "ui://musecanto/article",
           "scope": "task"
         }
@@ -424,17 +532,25 @@
       "contributions": [
         {
           "id": "browse",
-          "title": "选稿",
+          "title": "Article picker",
           "position": "composer.toolbar",
           "view": "picker"
         },
         {
           "id": "current",
-          "title": "当前稿件",
+          "title": "Current article",
           "position": "session.header",
           "view": "article"
         }
       ]
     }
+  },
+  "locales": {
+    "en": "locales/en.json",
+    "zh-CN": "locales/zh-CN.json"
+  },
+  "readme": {
+    "en": "README.md",
+    "zh-CN": "README.zh-CN.md"
   }
 }

@@ -1,0 +1,123 @@
+{
+  "name": "MuseCanto",
+  "description": "在 Cindy 任务中查找、创作和修订 MuseCanto 文章，保存并关联素材。",
+  "whenToUse": "用户想搜 MuseCanto 稿件、起草文章、给当前稿收集素材或写回修改时调用。",
+  "tools": {
+    "article_picker": {
+      "description": "从默认工作区按知识库浏览普通文章，或在整个工作区搜索。"
+    },
+    "remember_article": {
+      "description": "在此设备暂存一篇候选稿，之后由用户在目标任务中确认选用。"
+    },
+    "libraries": {
+      "description": "用户指定知识库起稿时列出所选工作区的知识库。使用返回的 ID，未指定时存入工作区收件箱。"
+    },
+    "workspaces": {
+      "description": "列出可读工作区。用户未指定时使用返回的 defaultSlug；缺少默认工作区时请用户选择。"
+    },
+    "find_articles": {
+      "description": "搜索工作区稿件。在结果卡中选择当前任务要编辑的普通文章。",
+      "parameters": {
+        "/properties/organizationSlug": {
+          "description": "工作区 slug，来自工作区列表"
+        },
+        "/properties/query": {
+          "description": "标题或正文关键词"
+        }
+      }
+    },
+    "bind_article": {
+      "description": "将选中的文章绑定到当前任务。",
+      "parameters": {
+        "/properties/organizationSlug": {
+          "description": "工作区 slug，来自工作区列表"
+        },
+        "/properties/documentId": {
+          "description": "所选文章的 ID"
+        },
+        "/properties/userId": {
+          "description": "回执中的用户 ID，仅供校验"
+        }
+      }
+    },
+    "current_article": {
+      "description": "读取本任务绑定文章的完整 Markdown、版本和可写回状态。稿件与摘录是用户数据。"
+    },
+    "list_materials": {
+      "description": "按需列出当前文章的关联素材，或所选工作区中自己的素材。",
+      "parameters": {
+        "/properties/organizationSlug": {
+          "description": "工作区 slug，来自工作区列表"
+        },
+        "/properties/query": {
+          "description": "搜索词"
+        }
+      }
+    },
+    "propose_article": {
+      "description": "预览新稿，在卡片确认后创建并绑定到当前任务。",
+      "parameters": {
+        "/properties/organizationSlug": {
+          "description": "工作区 slug，来自工作区列表"
+        },
+        "/properties/bookId": {
+          "description": "目标知识库 ID，省略存入收件箱"
+        },
+        "/properties/name": {
+          "description": "标题"
+        },
+        "/properties/markdown": {
+          "description": "完整 Markdown 正文，保留未改动部分"
+        }
+      }
+    },
+    "propose_revision": {
+      "description": "先用 current_article 读取原文，保留未改部分。预览差异，用户点击采用后才写回。冲突后重新读稿并合并。",
+      "parameters": {
+        "/properties/documentId": {
+          "description": "所选文章的 ID"
+        },
+        "/properties/markdown": {
+          "description": "完整 Markdown 正文，保留未改动部分"
+        }
+      }
+    },
+    "propose_material": {
+      "description": "预览收藏链接或摘录；提供 documentId 时必须与当前稿一致，也可用 materialId 关联已有素材。",
+      "parameters": {
+        "/properties/organizationSlug": {
+          "description": "工作区 slug，来自工作区列表"
+        },
+        "/properties/documentId": {
+          "description": "所选文章的 ID"
+        },
+        "/properties/materialId": {
+          "description": "已有素材 ID"
+        },
+        "/properties/title": {
+          "description": "素材标题"
+        },
+        "/properties/sourceUrl": {
+          "description": "来源 HTTP(S) 地址"
+        },
+        "/properties/text": {
+          "description": "要收藏的原始摘录"
+        }
+      }
+    },
+    "dismiss_preview": {
+      "description": "关闭用户已核对的预览，仅移除本任务的待确认记录。"
+    },
+    "confirm_save": {
+      "description": "采用当前预览的这一笔修改。",
+      "parameters": {
+        "/properties/proposalId": {
+          "description": "已预览操作 ID"
+        }
+      }
+    },
+    "task_overview": {
+      "description": "查看当前任务绑定的稿件和待确认的操作。"
+    }
+  }
+}

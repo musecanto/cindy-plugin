@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { fixture } from "./fixture.js";
+
+const draft = { organizationSlug: "team", name: "Draft", markdown: "New body" };
+describe("Cindy article workflow", () => {
+  it("opens the picker before a task exists and binds only after confirmation in a specific task", async () => {
+    const f = fixture();
+    assert.partialDeepStrictEqual((await f.call("article_picker", {}, "")).structuredContent, {
+      kind: "picker",
+      defaultSlug: "personal",
+      organizationSlug: "personal",
+      items: [{ name: "Draft" }],
+    });
+    const target = {
+      userId: "author",
+      documentId: "doc",
+      organizationSlug: "personal",
+    };
+    assert.equal(
+      (await f.call("remember_article", target, "")).structuredContent.kind,
+      "candidate",
+    );
+    assert.equal((await f.call("bind_article", target, "")).isError, true);
+    assert.equal((await f.call("current_article")).isError, true);
+    assert.partialDeepStrictEqual((await f.call("task_overview")).structuredContent.candidate, {
+      id: "doc",
+    });
+    assert.equal((await f.call("bind_article", target)).structuredContent.kind, "bound");
+    assert.partialDeepStrictEqual((await f.call("task_overview", {}, "second")).structuredContent, {
+      candidate: null,
+    });
+    assert.equal((await f.call("current_article", {}, "second")).isError, true);
+    assert.equal(f.writes.length, 0);
+  });
+  it("honors a reader's preference and asks for a workspace when a legacy server returns several memberships", async () => {
+    const f = fixture();
+    f.options.personal = false;
+    assert.equal((await f.call("article_picker")).structuredContent.defaultSlug, null);
+    f.storage.set("musecanto.workspace.author", "team");
+    assert.equal((await f.call("workspaces")).structuredContent.defaultSlug, "team");
+    f.storage.set("musecanto.workspace.author", "blocked");
+    assert.equal((await f.call("article_picker")).structuredContent.defaultSlug, null);
+    assert.equal((await f.call("article_picker", { organizationSlug: "blocked" })).isError, true);
+    f.options.userId = "another";
+    assert.equal((await f.call("article_picker", { userId: "author" })).isError, true);
+  });
+  it("retains a v0.1 task and pending preview across account changes and updates", async () => {
+    const f = fixture();
+    const preview = (await f.call("propose_article", draft)).structuredContent;
+    const key = 'musecanto.binding.["author","first"]';
+    f.storage.set("musecanto.task.first", f.storage.get(key) ?? "");
+    f.storage.delete(key);
+    f.options.userId = "other";
+    assert.equal((await f.call("task_overview")).structuredContent.pending, null);
+    f.options.userId = "author";
+    assert.partialDeepStrictEqual((await f.call("task_overview")).structuredContent.pending, {
+      proposalId: preview.proposalId,
+    });
+    assert.equal(f.storage.has("musecanto.task.first"), false);
+  });
+  it("reads a long article at one revision and attaches a previewed excerpt to the selected draft", async () => {
+    const f = fixture();
+    await f.call("bind_article", {
+      organizationSlug: "team",
+      documentId: "doc",
+      userId: "author",
+    });
+    f.options.body = "x".repeat(20000) + "another page";
+    assert.equal((await f.call("current_article")).structuredContent.markdown, f.options.body);
+    f.options.changedDuringRead = true;
+    assert.equal((await f.call("current_article")).isError, true);
+    const args = {
+      organizationSlug: "team",
+      documentId: "doc",
+      text: "An excerpt",
+      sourceUrl: "https://example.org/note",
+    };
+    const preview = await f.call("propose_material", args);
+    assert.equal(f.writes.length, 0);
+    const result = await f.call("confirm_save", {
+      proposalId: preview.structuredContent.proposalId,
+    });
+    assert.equal(result.structuredContent.resourceId, "material");
+    assert.partialDeepStrictEqual(f.writes[0], {
+      tool: "create_reference_material",
+      input: {
+        documentId: "doc",
+        organizationSlug: "team",
+        material: { text: args.text, sourceUrl: args.sourceUrl },
+      },
+    });
+  });
+  it("recovers an interrupted creation with the original key and keeps bindings scoped to the user and task", async () => {
+    const f = fixture();
+    const preview = await f.call("propose_article", draft);
+    assert.ok(!preview.isError);
+    const confirm = { proposalId: preview.structuredContent.proposalId };
+    assert.equal(f.writes.length, 0);
+    f.options.dropReply = true;
+    assert.equal((await f.call("confirm_save", confirm)).isError, true);
+    f.boot();
+    f.options.json = true;
+    assert.equal((await f.call("confirm_save", confirm)).structuredContent.kind, "saved");
+    await f.call("confirm_save", confirm);
+    assert.deepEqual(
+      f.writes.map((x) => x.input.idempotencyKey),
+      [confirm.proposalId, confirm.proposalId],
+    );
+    assert.equal((await f.call("current_article")).structuredContent.markdown, "Old text");
+    assert.equal((await f.call("current_article", {}, "second")).isError, true);
+    f.options.userId = "other";
+    assert.equal((await f.call("current_article")).isError, true);
+  });
+  it("keeps rich content read-only, rejects stale revisions and consumes conflicted previews", async () => {
+    const f = fixture();
+    await f.call("bind_article", {
+      organizationSlug: "team",
+      documentId: "doc",
+      userId: "author",
+    });
+    const edit = { documentId: "doc", baseRevision: 3, markdown: "New" };
+    f.options.editable = false;
+    assert.equal((await f.call("propose_revision", edit)).isError, true);
+    f.options.editable = true;
+    assert.equal((await f.call("propose_revision", { ...edit, baseRevision: 2 })).isError, true);
+    const preview = (await f.call("propose_revision", edit)).structuredContent;
+    assert.deepEqual(preview.diff, { line: 1, before: "Old text", after: "New" });
+    f.options.conflict = true;
+    const confirm = { proposalId: preview.proposalId };
+    assert.match((await f.call("confirm_save", confirm)).content[0].text, /DOCUMENT_CONFLICT/);
+    assert.match((await f.call("confirm_save", confirm)).content[0].text, /no longer available/);
+    f.options.write = false;
+    assert.equal((await f.call("propose_article", draft)).isError, true);
+    assert.equal(f.writes.length, 0);
+  });
+});

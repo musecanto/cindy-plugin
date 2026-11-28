@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { runInNewContext } from "node:vm";
+
+const runtime = readFileSync(new URL("../dist/plugin/main.js", import.meta.url), "utf8");
+
+/** An isolated host and public MCP wire fixture. All state belongs to one test. */
+export function fixture() {
+  const storage = new Map();
+  const writes = [];
+  const options = {
+    userId: "author",
+    write: true,
+    personal: true,
+    body: "Old text",
+    editable: true,
+    json: false,
+    locale: "en",
+  };
+  const article = {
+    id: "doc",
+    name: "Draft",
+    type: "document",
+    bookId: "inbox",
+    bookSlug: "inbox",
+    url: "https://musecanto.com/dashboard/team/books/inbox/draft",
+  };
+  let receive, reply;
+  function toolResult(name, input) {
+    switch (name) {
+      case "whoami":
+        return {
+          user: { id: options.userId, name: "Author" },
+          scopes: options.write ? ["mcp:read", "mcp:write"] : ["mcp:read"],
+        };
+      case "list_organizations":
+        return {
+          items: ["team", "personal", "blocked"].map((slug) => ({
+            slug,
+            name: slug,
+            canRead: slug !== "blocked",
+            isPersonal: options.personal && slug === "personal",
+          })),
+          nextOffset: null,
+        };
+      case "list_books":
+        return { items: [{ id: "inbox", name: "Inbox" }], nextOffset: null };
+      case "list_documents":
+      case "search_documents":
+        return { items: [article], nextOffset: null };
+      case "get_document": {
+        const end = input.offset + input.length;
+        return {
+          resource: {
+            ...article,
+            version: options.changedDuringRead && input.offset ? 4 : 3,
+            markdown: options.body.slice(input.offset, end),
+            totalLength: options.body.length,
+            markdownRoundTrips: options.editable,
+          },
+          nextOffset: end < options.body.length ? end : null,
+        };
+      }
+      case "create_document":
+      case "update_document":
+      case "create_reference_material":
+        writes.push({ tool: name, input });
+        return {
+          resource:
+            name === "create_reference_material" ? { id: "material" } : { ...article, version: 4 },
+        };
+      default:
+        throw Error("Unexpected MCP tool: " + name);
+    }
+  }
+  async function transport(request) {
+    assert.equal(request.authAccount, "host-account");
+    assert.equal(request.url, "https://mcp.musecanto.com/mcp");
+    assert.equal(request.method, "POST");
+    const { method, params, id } = JSON.parse(request.body);
+    if (method === "notifications/initialized") return { ok: true, status: 202 };
+    let result;
+    if (method === "initialize") result = { protocolVersion: params.protocolVersion };
+    else {
+      assert.equal(method, "tools/call");
+      if (params.name === "update_document" && options.conflict)
+        result = {
+          isError: true,
+          content: [{ type: "text", text: JSON.stringify({ code: "DOCUMENT_CONFLICT" }) }],
+        };
+      else result = { structuredContent: toolResult(params.name, params.arguments) };
+      if (params.name === "create_document" && options.dropReply) {
+        options.dropReply = false;
+        return { ok: false, message: "Disconnected" };
+      }
+    }
+    const payload = JSON.stringify({ jsonrpc: "2.0", id, result });
+    return {
+      ok: true,
+      status: 200,
+      body: options.json ? payload : "event: message\ndata: " + payload + "\n\n",
+    };
+  }
+  function boot() {
+    runInNewContext(runtime, {
+      URL,
+      crypto: { randomUUID },
+      localStorage: {
+        getItem: (key) => storage.get(key),
+        setItem: (key, value) => storage.set(key, value),
+        removeItem: (key) => storage.delete(key),
+      },
+      fetch: async (path) => {
+        assert.equal(path, "/oauth");
+        return Response.json([
+          {
+            key: "account",
+            accounts: [{ id: "host-account", status: "connected", isDefault: true }],
+          },
+        ]);
+      },
+      cindy: {
+        onHostMessage: (fn) => {
+          receive = fn;
+        },
+        request: async () => ({ context: { uiLocale: options.locale } }),
+        fetch: transport,
+        send: async (msg) => {
+          reply = structuredClone(msg.result);
+        },
+      },
+    });
+  }
+  boot();
+  return {
+    storage,
+    writes,
+    options,
+    boot,
+    call: async (tool, args = {}, session = "first") => {
+      await receive({
+        type: "tool-call",
+        tool,
+        callId: randomUUID(),
+        args: { ...args, session_context: { session_id: session } },
+      });
+      return { structuredContent: {}, ...reply };
+    },
+  };
+}
