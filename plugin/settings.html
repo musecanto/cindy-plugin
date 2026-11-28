@@ -7,13 +7,23 @@
     <link rel="stylesheet" href="settings.css" />
   </head>
   <body>
-    <h2>MuseCanto 账号</h2>
-    <p>只读连接可搜索与阅读，创作连接还可保存文章和素材。</p>
-    <div id="accounts"></div>
-    <div>
-      <button id="read">只读连接</button><button id="write">创作连接</button>
-    </div>
-    <p role="status" id="status"></p>
+    <fieldset id="controls" aria-label="MuseCanto 账号与工作区">
+      <header>
+        <h2>账号与工作区</h2>
+        <button id="refresh" type="button">刷新</button>
+      </header>
+      <div id="accounts"></div>
+      <div id="workspace"></div>
+      <details id="connections">
+        <summary>连接 MuseCanto 账号</summary>
+        <p>只读连接可浏览稿件；创作连接还可在确认后保存修改和素材。</p>
+        <div class="actions">
+          <button id="read" type="button">只读连接</button
+          ><button id="write" type="button">创作连接</button>
+        </div>
+      </details>
+    </fieldset>
+    <p role="status" id="status" aria-live="polite"></p>
     <script src="settings.js"></script>
   </body>
 </html>

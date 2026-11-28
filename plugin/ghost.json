@@ -5,7 +5,7 @@
   "name": "MuseCanto",
   "description": "在 Cindy 任务中查找、创作和修订 MuseCanto 文章，保存并关联素材。",
   "whenToUse": "用户想搜 MuseCanto 稿件、起草文章、给当前稿收集素材或写回修改时调用。",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "entry": "main.js",
   "command": "musecanto",
   "launch": "on-demand",
@@ -40,6 +40,39 @@
   },
   "tools": [
     {
+      "name": "article_picker",
+      "description": "从默认工作区按知识库浏览普通文章，或在整个工作区搜索。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "userId": { "type": "string", "minLength": 1 },
+          "organizationSlug": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "bookId": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "query": { "type": "string", "maxLength": 200 },
+          "offset": { "type": "integer", "minimum": 0, "maximum": 100000 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "remember_article",
+      "description": "在此设备暂存一篇候选稿，之后由用户在目标任务中确认选用。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "organizationSlug": { "type": "string", "minLength": 1 },
+          "documentId": { "type": "string", "minLength": 1 },
+          "userId": { "type": "string", "minLength": 1 }
+        },
+        "required": ["organizationSlug", "documentId", "userId"],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "libraries",
       "description": "用户指定知识库起稿时列出所选工作区的知识库。使用返回的 ID，未指定时存入工作区收件箱。",
       "parameters": {
@@ -58,7 +91,7 @@
     },
     {
       "name": "workspaces",
-      "description": "列出可访问的 MuseCanto 工作区。多项时由用户选择。",
+      "description": "列出可读工作区。用户未指定时使用返回的 defaultSlug；缺少默认工作区时请用户选择。",
       "parameters": {
         "type": "object",
         "properties": {
@@ -331,6 +364,8 @@
         }
       ],
       "tools": {
+        "article_picker": { "visibility": ["app"] },
+        "remember_article": { "visibility": ["app"] },
         "dismiss_preview": { "visibility": ["app"] },
         "workspaces": {
           "resourceUri": "ui://musecanto/article",
@@ -374,6 +409,12 @@
     "host": {
       "views": [
         {
+          "id": "picker",
+          "title": "选稿",
+          "resourceUri": "ui://musecanto/article",
+          "scope": "global"
+        },
+        {
           "id": "article",
           "title": "当前稿件",
           "resourceUri": "ui://musecanto/article",
@@ -382,9 +423,15 @@
       ],
       "contributions": [
         {
+          "id": "browse",
+          "title": "选稿",
+          "position": "composer.toolbar",
+          "view": "picker"
+        },
+        {
           "id": "current",
           "title": "当前稿件",
-          "position": "composer.toolbar",
+          "position": "session.header",
           "view": "article"
         }
       ]

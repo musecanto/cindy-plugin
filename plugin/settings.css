@@ -1,31 +1,93 @@
 :root {
   color-scheme: light dark;
-  font:
-    14px/1.5 system-ui,
-    sans-serif;
-  color: var(--foreground, CanvasText);
+  font: 14px/1.55 var(--font-sans, system-ui, sans-serif);
+  color: var(--text-primary, CanvasText);
 }
 body {
   margin: 0;
-  padding: 12px;
+  padding: 12px 16px;
+}
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+header,
+.actions,
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+header {
+  justify-content: space-between;
+}
+h2,
+p {
+  margin: 0;
 }
 h2 {
   font-size: 16px;
-  margin: 0;
 }
-button {
+.account {
+  padding: 10px 0;
+  border-bottom: 1px solid
+    var(--border-subtle, color-mix(in srgb, currentColor 15%, transparent));
+}
+.account > div {
+  flex: 1 1 120px;
+  overflow-wrap: anywhere;
+}
+small,
+#status,
+details p {
+  color: var(--text-secondary, GrayText);
+}
+small {
+  display: block;
+}
+#workspace:not(:empty),
+details {
+  margin-top: 12px;
+}
+button,
+select {
   font: inherit;
   color: inherit;
-  padding: 5px 10px;
-  margin: 4px;
-  border: 1px solid var(--border, GrayText);
-  border-radius: 6px;
   background: transparent;
+  border: 1px solid
+    var(--border-default, color-mix(in srgb, currentColor 30%, transparent));
+  border-radius: 7px;
+  padding: 4px 9px;
+}
+button,
+summary,
+select {
   cursor: pointer;
 }
-#accounts > div {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+button:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid Highlight;
+  outline-offset: 2px;
+}
+select {
+  max-width: 100%;
+  display: block;
+  margin-top: 4px;
+}
+option {
+  background: Canvas;
+  color: CanvasText;
+}
+button:disabled {
+  opacity: 0.55;
+}
+details p {
+  margin: 6px 0;
+}
+#status:not(:empty) {
+  margin-top: 8px;
 }
