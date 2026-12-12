@@ -39,7 +39,8 @@ import {
 } from "./common";
 import { Materials, Proposal, Reader } from "./reading";
 import { askRuntime, hostLocale } from "./bridge";
-import { Bookshelf } from "./bookshelf.jsx";
+import { ReferenceReader } from "./reference-reader";
+import { readingKey, retainExcerpt } from "./reading-state";
 import { Landscape } from "./landscape";
 import { t, locale } from "../../i18n/runtime.js";
 
@@ -206,41 +207,9 @@ function Story({ article, book, featured, starred, onStar, read, keep, busy }) {
   );
 }
 
-async function downloadReference(base, item, progress, cancelled) {
-  const parts = [];
-  let offset = 0,
-    size;
-  progress(0);
-  do {
-    const { chunks } = await request("read_epub", { ...base, materialId: item.id, offset });
-    if (cancelled()) return;
-    if (!chunks?.length) throw new Error(t("Incomplete EPUB download."));
-    for (const chunk of chunks) {
-      size ??= chunk.size;
-      if (
-        !Number.isSafeInteger(size) ||
-        size <= 0 ||
-        size > 50 * 1024 * 1024 ||
-        size !== chunk.size ||
-        offset !== chunk.offset ||
-        typeof chunk.data !== "string" ||
-        !chunk.data.length ||
-        chunk.data.length > 3 * 1024 * 1024
-      )
-        throw new Error(t("Incomplete EPUB download."));
-      const bytes = Uint8Array.from(atob(chunk.data), (c) => c.charCodeAt(0));
-      if (!bytes.length || offset + bytes.length > size)
-        throw new Error(t("Incomplete EPUB download."));
-      parts.push(bytes);
-      offset += bytes.length;
-      progress(Math.round((100 * offset) / size));
-    }
-  } while (offset < size);
-  return new File(parts, item.epubName || "book.epub", { type: "application/epub+zip" });
-}
 function Desk() {
   const op = useRequest();
-  const [shelf, setShelf] = useState(null);
+  const [openBook, setOpenBook] = useState(null);
   const [data, setData] = useState();
   const [tab, setTab] = useState("articles");
   const [view, setView] = useState(null);
@@ -334,7 +303,18 @@ function Desk() {
       setData({ ...data, pending: null });
       if (p.excerpt) {
         setView(null);
-        if (result.kind === "saved") setMessage(t("Excerpt saved to references."));
+        if (result.kind === "saved") {
+          try {
+            retainExcerpt(base, p);
+            setMessage(t("Excerpt saved to references."));
+          } catch {
+            setMessage(
+              t(
+                "Excerpt saved to references, but the highlight could not be saved on this device.",
+              ),
+            );
+          }
+        }
         return;
       }
       if (result.kind === "saved") {
@@ -348,44 +328,62 @@ function Desk() {
       } else setView(p.organizationSlug === base.organizationSlug ? { kind: "draft" } : null);
     });
   }
-  const shelfButton = (
-    <Button
-      className="shelf-open"
-      variant="outline"
-      onClick={() => {
-        setShelf({});
-        window.scrollTo(0, 0);
-      }}
-    >
-      <BookOpen />
-      {t("Local bookshelf")}
-    </Button>
-  );
-  if (shelf)
+  if (openBook) {
+    const { item, scroll } = openBook;
+    const key = readingKey(base, item);
     return (
-      <Bookshelf
-        back={() => setShelf(null)}
-        download={
-          shelf.item
-            ? (progress, cancelled) => downloadReference(base, shelf.item, progress, cancelled)
-            : null
-        }
-        workspace={
-          base.organizationSlug && {
-            writable: data.writable && !data.pending,
-            proposal: data.pending?.excerpt ? data.pending : null,
-            async preview(bookId, title, text) {
-              const pending = await request("propose_material", { ...base, title, text });
-              setData({ ...data, pending: { ...pending, bookId } });
-            },
-            async decide(tool, p) {
-              await request(tool, { userId: base.userId, proposalId: p.proposalId });
-              setData({ ...data, pending: null });
-            },
-          }
-        }
+      <ReferenceReader
+        item={item}
+        storageKey={key}
+        load={(offset) => request("read_epub", { ...base, materialId: item.id, offset })}
+        back={() => {
+          setOpenBook(null);
+          requestAnimationFrame(() => window.scrollTo(0, scroll));
+        }}
+        workspace={{
+          scope: base,
+          canSync: data.writable,
+          read: () => request("reading_state", { ...base, materialId: item.id }),
+          write: (patch) =>
+            request("save_reading", {
+              ...base,
+              materialId: item.id,
+              patch,
+              requestId: crypto.randomUUID(),
+            }),
+          writable: data.writable && !data.pending,
+          proposal:
+            data.pending?.excerpt &&
+            data.pending.location?.materialId === item.id &&
+            data.pending.organizationSlug === base.organizationSlug
+              ? data.pending
+              : null,
+          async preview(title, note) {
+            const { index, ratio, percent, start } = note;
+            const location = {
+              materialId: item.id,
+              index,
+              ratio,
+              percent,
+              start,
+              title: note.title,
+            };
+            const pending = await request("propose_material", {
+              ...base,
+              title,
+              text: note.quote,
+              location,
+            });
+            setData({ ...data, pending });
+          },
+          async decide(tool, p) {
+            await request(tool, { userId: base.userId, proposalId: p.proposalId });
+            setData({ ...data, pending: null });
+          },
+        }}
       />
     );
+  }
   const error = <Notice {...op} initial={!data} />;
   if (!data)
     return (
@@ -393,7 +391,6 @@ function Desk() {
         <div className="welcome">
           <Landscape />
           <Brand />
-          {shelfButton}
         </div>
         <Notice {...op} initial clear={null} />
       </main>
@@ -463,7 +460,6 @@ function Desk() {
           />
         )}
         <div className="actions">
-          {shelfButton}
           <IconButton label={t("Refresh")} disabled={op.busy} onClick={() => browse({})}>
             <RefreshCw />
           </IconButton>
@@ -534,8 +530,9 @@ function Desk() {
               <Materials
                 items={refs.items}
                 busy={op.busy}
-                download={(item) => {
-                  setShelf({ item });
+                scope={base}
+                openBook={(item) => {
+                  setOpenBook({ item, scroll: window.scrollY });
                   window.scrollTo(0, 0);
                 }}
               />

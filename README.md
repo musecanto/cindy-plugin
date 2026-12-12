@@ -22,9 +22,11 @@ Cindy holds the OAuth credentials. The plugin sends authorized requests to the M
 
 ## Read EPUBs
 
-Open **Local bookshelf** from the desk, even without an account. Drop or choose a DRM-free, reflowable EPUB 2 or 3 file up to 50 MiB. Search chapter titles and book text, set the type and theme, or bookmark a passage. Arrow keys navigate sections and Escape returns to the shelf. The reader uses local text, links and supported raster images and discards external resources and scripts.
+In **References**, click an EPUB card to start or resume reading. Upload books in MuseCanto on the web. Each open requires access to the workspace. The reader supports DRM-free reflowable EPUB 2 and 3 files up to 50 MiB. It reads book contents in memory and ignores scripts and external resources. The plugin no longer accepts local book imports.
 
-Books, bookmarks and progress stay in this plugin's device storage across account changes. Removing a local copy also clears its bookmarks and progress. Local imports do not upload the book. With writing access, select text to review and confirm an excerpt for the active workspace. On compatible MuseCanto servers, upload full EPUBs in the web materials library and choose **Download to local bookshelf** in Cindy.
+Select text to highlight a passage, write a note, or review an excerpt for the workspace. Open **Reading notes** to search, edit or remove annotations. Click one to jump to the passage. The card shows your chapter, reading progress and note count. With write access, saved annotations, progress and bookmarks sync per account, workspace and EPUB. Open the same material on the web to continue. The reader refreshes when focused. Click the cloud to retry. Copy a passage with its source and comment for writing. Preferences, unfinished notes and changes in read-only mode stay on this device.
+
+Keep the original local plugin instance when upgrading. Choose **Merge local records** in each previously read book to bring older notes and bookmarks online. An existing cloud position takes precedence during this import. Keep local data until sync completes. Earlier bookshelf entries remain untouched.
 
 ## Development
 

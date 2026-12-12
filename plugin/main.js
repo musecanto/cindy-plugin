@@ -82,7 +82,7 @@ async function connect(callId, expectedAccountId) {
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.5.0" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.7.0" },
   });
   if (init.protocolVersion !== protocol)
     throw new Error(t("This MuseCanto MCP protocol version is unsupported."));
@@ -452,6 +452,27 @@ async function handle(msg, session, desk = false) {
         editable: article.markdownRoundTrips === true,
       });
     }
+    case "reading_state":
+    case "save_reading": {
+      if (!desk) throw new Error(t("Unknown MuseCanto operation."));
+      const target = {
+        organizationSlug: required(space, "organizationSlug"),
+        materialId: required(args.materialId, "materialId"),
+      };
+      if (msg.tool === "reading_state") return call("get_reference_reading", target);
+      checkWritable();
+      const { expectedRevision, position, marks, notes, deleteMarks, deleteNotes } = args.patch;
+      return call("update_reference_reading", {
+        ...target,
+        expectedRevision,
+        position,
+        marks,
+        notes,
+        deleteMarks,
+        deleteNotes,
+        idempotencyKey: required(args.requestId, "requestId"),
+      });
+    }
     case "read_epub": {
       if (!desk) throw new Error(t("Unknown MuseCanto operation."));
       // Amortize MCP initialization across a bounded batch without caching credentials.
@@ -594,7 +615,7 @@ async function handle(msg, session, desk = false) {
         { ...input, material },
         {
           ...preview,
-          ...(desk && { excerpt: true }),
+          ...(desk && { excerpt: true, location: args.location }),
           label: target ? t("Save and attach reference") : t("Save reference"),
           title: args.title,
           text: args.text,
@@ -672,6 +693,8 @@ if (typeof BroadcastChannel !== "undefined") {
     "remember_article",
     "list_materials",
     "read_epub",
+    "reading_state",
+    "save_reading",
     "propose_material",
     "propose_article",
     "confirm_save",

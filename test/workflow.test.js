@@ -4,6 +4,31 @@ import { fixture } from "./fixture.js";
 
 const draft = { organizationSlug: "team", name: "Draft", markdown: "New body" };
 describe("Cindy article workflow", () => {
+  it("binds reading writes to the desk account, workspace and material", async () => {
+    const f = fixture();
+    const target = { userId: "author", organizationSlug: "team", materialId: "epub" };
+    const args = {
+      ...target,
+      requestId: "reading-operation",
+      patch: {
+        expectedRevision: 0,
+        position: { index: 1, ratio: 0, percent: 5, chapter: "One" },
+        organizationSlug: "blocked",
+        materialId: "foreign",
+      },
+    };
+    assert.equal((await f.desk("reading_state", target)).result.revision, 0);
+    assert.ok((await f.call("save_reading", args)).isError);
+    assert.ok((await f.desk("save_reading", { ...args, userId: "other" })).error);
+    f.options.write = false;
+    assert.ok((await f.desk("save_reading", args)).error);
+    assert.equal(f.writes.length, 0);
+    f.options.write = true;
+    assert.ok((await f.desk("save_reading", args)).result.applied);
+    assert.equal(f.writes[0].input.materialId, "epub");
+    assert.equal(f.writes[0].input.organizationSlug, "team");
+    assert.equal(f.writes[0].input.idempotencyKey, args.requestId);
+  });
   it("reads private EPUB batches and keeps excerpt reviews independent of article drafts", async () => {
     const f = fixture();
     const base = { userId: "author", organizationSlug: "team" };
@@ -17,15 +42,26 @@ describe("Cindy article workflow", () => {
     const pending = await f.desk("propose_material", {
       ...base,
       text: "Short excerpt",
+      location: {
+        materialId: "epub",
+        index: 2,
+        start: 256,
+        ratio: 0.2,
+        percent: 25,
+        title: "Chapter",
+      },
       title: "Title · Chapter",
     });
     assert.ok(pending.result.excerpt);
+    assert.equal((await f.desk("article_picker")).result.pending.location.start, 256);
     assert.ok((await f.desk("propose_article", { ...base, ...draft, bookId: "inbox" })).error);
     assert.equal(f.writes.length, 0);
     await f.desk("confirm_save", { ...base, proposalId: pending.result.proposalId });
     assert.equal(f.writes[0].tool, "create_reference_material");
     assert.equal(f.writes[0].input.material.text, "Short excerpt");
     assert.equal(f.writes[0].input.documentId, undefined);
+    assert.equal(f.writes[0].input.location, undefined);
+    assert.equal(f.writes[0].input.material.location, undefined);
     f.options.write = false;
     assert.ok((await f.desk("propose_material", { ...base, text: "Another" })).error);
   });

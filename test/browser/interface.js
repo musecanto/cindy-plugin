@@ -40,25 +40,87 @@ function epubFixture() {
     ),
   );
 }
-test("local EPUB import is offline, sanitizes markup and restores progress and bookmarks", async (t) => {
+async function openReference(page, options = {}) {
+  await page.evaluate(({ epub, options }) => Object.assign(window.demo, { epub, ...options }), {
+    epub: epubFixture().toString("base64"),
+    options,
+  });
+  await page.getByRole("tab").last().click();
+  await page.locator(".epub-card").click();
+  await page.locator(".typeset").waitFor();
+}
+test("legacy journals require a merge and retry interrupted writes after reopening", async (t) => {
+  const p = await openPlugin(browser, { surface: "desk", width: 1240 });
+  t.after(() => p.close());
+  await p.evaluate(() => {
+    const key = "musecanto.reference." + JSON.stringify(["author", "personal", "epub"]);
+    const position = { index: 1, ratio: 0, percent: 10, chapter: "The lake" };
+    const note = {
+      index: 1,
+      ratio: 0,
+      percent: 10,
+      title: "The lake",
+      start: 8,
+      quote: "Along",
+      comment: "from local",
+      id: "local",
+    };
+    localStorage.setItem(key, JSON.stringify({ ...position, marks: [], journal: true }));
+    localStorage.setItem(key + ".notes", JSON.stringify([note]));
+    sessionStorage.setItem(
+      "cloud:personal:epub",
+      JSON.stringify({
+        revision: 2,
+        marks: [],
+        position,
+        notes: [{ ...note, id: "web", start: 14, quote: "the", comment: "from web" }],
+      }),
+    );
+  });
+  await openReference(p);
+  await p.getByText("from local").waitFor();
+  assert.equal(
+    await p.evaluate(() => demo.calls.filter((c) => c.name === "save_reading").length),
+    0,
+  );
+  assert.equal(
+    await p.evaluate(() => getComputedStyle(document.body).backgroundColor),
+    "rgba(0, 0, 0, 0)",
+  );
+  await p.getByLabel("Merge local records").click();
+  await p.getByText("from web").waitFor();
+  await p.locator(".reading-sync.synced").waitFor();
+  assert.equal(await p.locator("mark[data-note]").count(), 2);
+  await p.evaluate(() => (demo.syncError = true));
+  await p.getByLabel("Edit note").first().click();
+  await p.getByLabel("Your thoughts").fill("unsent changes");
+  await p.getByText("Save note").click();
+  await p.locator(".reading-sync.offline").waitFor();
+  await p.reload();
+  await openReference(p);
+  await p.getByText("unsent changes").waitFor();
+  await p.locator(".reading-sync.synced").waitFor();
+  const remote = await p.evaluate(() => JSON.parse(sessionStorage.getItem("cloud:personal:epub")));
+  assert.deepEqual(
+    remote.notes.map((n) => n.comment),
+    ["unsent changes", "from web"],
+  );
+  await p.evaluate(() => {
+    const key = "cloud:personal:epub";
+    const cloud = JSON.parse(sessionStorage.getItem(key));
+    cloud.revision++;
+    cloud.notes.shift();
+    sessionStorage.setItem(key, JSON.stringify(cloud));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await p.getByText("unsent changes").waitFor({ state: "detached" });
+  assert.equal(await p.locator("mark[data-note]").count(), 1);
+});
+test("EPUB cards open directly, sanitize markup and restore progress and bookmarks", async (t) => {
   const page = await openPlugin(browser, { surface: "desk", width: 320, theme: "dark" });
   t.after(() => page.close());
-  await page.route("https://plugin.test/wake", (route) => route.fulfill({ status: 503 }));
-  await page.reload();
-  await page.locator(".welcome .shelf-open").click();
-  const file = page.locator("input[type=file]");
-  await file.setInputFiles({
-    name: "broken.epub",
-    mimeType: "application/epub+zip",
-    buffer: Buffer.from("oops"),
-  });
-  await page.getByRole("alert").waitFor();
-  await file.setInputFiles({
-    name: "test.epub",
-    mimeType: "application/epub+zip",
-    buffer: epubFixture(),
-  });
-  await page.locator(".typeset").waitFor();
+  await openReference(page);
+  assert.equal(await page.locator("input[type=file],.shelf-open").count(), 0);
   assert.equal(await page.locator(".typeset script,.typeset img,.typeset [onclick]").count(), 0);
   assert.equal(await page.locator(".typeset a").count(), 1);
   await page.locator(".typeset a").click();
@@ -69,8 +131,7 @@ test("local EPUB import is offline, sanitizes markup and restores progress and b
   await page.getByLabel("Add bookmark").click();
   await fits(page);
   await page.reload();
-  await page.locator(".welcome .shelf-open").click();
-  await page.locator(".book-spine").click();
+  await openReference(page);
   await page.getByLabel("Remove bookmark").waitFor();
   assert.ok(Math.abs((await page.locator(".folio-page").evaluate((el) => el.scrollTop)) - 960) < 3);
   await page.keyboard.press("ArrowLeft");
@@ -80,17 +141,126 @@ test("local EPUB import is offline, sanitizes markup and restores progress and b
   await page.locator(".book-contents nav button").click();
   await page.locator(".typeset h1").waitFor();
   await page.keyboard.press("Escape");
-  await page.getByLabel("Remove book and bookmarks").click();
-  await page.getByText("Remove local copy").click();
-  await page.locator(".book-spine").waitFor({ state: "detached" });
-  assert.equal(await page.evaluate(() => window.demo.calls.length), 0);
+  await page.locator(".epub-card").waitFor();
+  assert.match(await page.locator(".epub-card").textContent(), /Continue reading/);
+  assert.equal(await page.evaluate(async () => (await indexedDB.databases()).length), 0);
 });
-test("download a private EPUB, navigate by title and save an excerpt after review", async (t) => {
+test("a failed EPUB request can retry or return to references", async (t) => {
+  const page = await openPlugin(browser, { surface: "desk" });
+  t.after(() => page.close());
+  await page.evaluate((data) => (window.demo.epub = data), epubFixture().toString("base64"));
+  await page.getByRole("tab").last().click();
+  await page.locator(".epub-card").waitFor();
+  await page.evaluate(() => (window.demo.fail = true));
+  await page.locator(".epub-card").click();
+  await page.getByRole("alert").waitFor();
+  await page.getByText("Retry").click();
+  await page.locator(".typeset").waitFor();
+  await page.getByLabel("Back to references").click();
+  await page.locator(".epub-card").waitFor();
+});
+test("multi-paragraph highlights and comments persist in read-only mode, jump and edit", async (t) => {
+  const page = await openPlugin(browser, { surface: "desk", width: 1280 });
+  t.after(() => page.close());
+  const prepare = async () => {
+    await page.addInitScript(() =>
+      window.addEventListener("DOMContentLoaded", () => {
+        window.demo.readOnly = true;
+      }),
+    );
+    await page.reload();
+    await openReference(page);
+  };
+  await prepare();
+  await page.locator(".typeset a").click();
+  await page.locator(".typeset p").nth(42).scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    const paragraphs = document.querySelectorAll(".typeset p");
+    getSelection().setBaseAndExtent(paragraphs[42].firstChild, 10, paragraphs[43].firstChild, 15);
+  });
+  await page.getByText("Add note", { exact: true }).click();
+  await page.getByLabel("Your thoughts").fill("Revisit the lake");
+  await page.reload();
+  await openReference(page);
+  assert.equal(await page.getByLabel("Your thoughts").inputValue(), "Revisit the lake");
+  await page.getByText("Save note").click();
+  await page.locator(".jump-note").waitFor();
+  assert.equal(await page.locator("mark[data-note]").count(), 2);
+  await page
+    .locator(".typeset p")
+    .nth(46)
+    .evaluate((el) => getSelection().selectAllChildren(el));
+  await page.getByText("Highlight", { exact: true }).click();
+  await page.locator(".jump-note").nth(1).waitFor();
+  assert.equal(
+    await page.evaluate(() => window.demo.calls.some((c) => c.name === "propose_material")),
+    false,
+  );
+  await page.reload();
+  await openReference(page);
+  await page.getByText("Revisit the lake").waitFor();
+  assert.equal(await page.locator("mark[data-note]").count(), 3);
+  assert.equal(await page.locator(".typeset p").nth(42).locator("mark").count(), 1);
+  await page.getByLabel("Previous section").click();
+  await page.getByText("Revisit the lake").click();
+  await page.locator(".note-focus").first().waitFor();
+  assert.ok(await page.locator(".folio-page").evaluate((el) => el.scrollTop > 100));
+  await page.getByLabel("Find in notes and excerpts").fill("Revisit");
+  await page.getByLabel("Edit note").click();
+  await page.getByLabel("Your thoughts").fill("Updated comment");
+  await page.getByText("Save note").click();
+  await page.getByText("Updated comment").waitFor();
+  await page.getByLabel("Delete note").first().click();
+  await page.getByText("Confirm delete").click();
+  await page.reload();
+  await openReference(page);
+  assert.equal(await page.locator("mark[data-note]").count(), 1);
+  await page.reload();
+  await openReference(page, { material: { kind: "epub", id: "different", title: "Another ID" } });
+  await page.locator(".typeset a").click();
+  await page.locator(".typeset p").first().waitFor();
+  assert.equal(await page.locator("mark[data-note]").count(), 0);
+  await fits(page);
+});
+test("narrow EPUB note panel and highlights survive reopening without exposing book data", async (t) => {
+  const page = await openPlugin(browser, {
+    surface: "desk",
+    width: 320,
+    height: 620,
+    locale: "zh-CN",
+  });
+  t.after(() => page.close());
+  await openReference(page);
+  await page.locator(".typeset a").click();
+  await page
+    .locator(".typeset p")
+    .first()
+    .evaluate((el) => getSelection().selectAllChildren(el));
+  await page.getByText("写笔记", { exact: true }).click();
+  await page.getByLabel("我的想法").fill("保留想法");
+  await page.getByText("保存笔记").click();
+  await page.locator(".jump-note").waitFor();
+  await fits(page);
+  await page.locator(".jump-note").click();
+  await page.locator(".book-notes").waitFor({ state: "detached" });
+  await page.getByLabel("返回素材库").click();
+  await page.locator(".epub-card").click();
+  await page.locator(".typeset mark[data-note]").click();
+  await page.getByText("保留想法").waitFor();
+  await page.getByLabel("目录", { exact: true }).click();
+  assert.equal(await page.locator(".book-notes").count(), 0);
+  assert.equal(
+    await page.evaluate(() => Object.values(localStorage).some((value) => value.includes("UEsDB"))),
+    false,
+  );
+  await fits(page);
+});
+test("read a private EPUB, navigate by title and save an excerpt after review", async (t) => {
   const page = await openPlugin(browser, { surface: "desk", width: 1020 });
   t.after(() => page.close());
   await page.evaluate((data) => (window.demo.epub = data), epubFixture().toString("base64"));
   await page.getByRole("tab").last().click();
-  await page.getByText("Download to local bookshelf").click();
+  await page.locator(".epub-card").click();
   await page.getByLabel("Find a chapter").fill("lake");
   await page.locator(".book-contents nav button").click();
   await page.getByRole("button", { name: "Search book text" }).click();
@@ -109,6 +279,9 @@ test("download a private EPUB, navigate by title and save an excerpt after revie
   await page.getByText("Save reference", { exact: true }).click();
   await page.locator(".clipping .receipt").waitFor();
   assert.equal(await page.evaluate(() => window.demo.calls.at(-1).name), "confirm_save");
+  await page.reload();
+  await openReference(page);
+  await page.locator("mark[data-note]").waitFor();
   await fits(page);
 });
 const libraries = [

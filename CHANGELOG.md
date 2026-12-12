@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0
+
+- Sync EPUB progress, bookmarks, highlights and saved notes with the web reader. Merge previous local records per book and retry interrupted saves.
+- Copy annotated passages with their source. Let Cindy’s background show through the desk and system reading theme.
+- Requires a MuseCanto server and MCP worker supporting reading history. Unsaved notes stay on the device.
+
+## 0.6.0
+
+- Open EPUB materials directly from References and return to the same list. Show the last chapter, progress and annotation count on the card.
+- Added persistent passage highlights, searchable notes and draft recovery, scoped to the account, workspace and material on this device.
+- Removed the local bookshelf and file import. Existing local copies are left untouched. Opening a book requires access to the original material.
+
 ## 0.5.0
 
 - Added an offline EPUB shelf with covers, chapter navigation, local text search, reader settings, bookmarks and reading progress. Import files locally or download private EPUB references from compatible MuseCanto servers.

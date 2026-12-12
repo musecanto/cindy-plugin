@@ -182,7 +182,7 @@ class App {
                   publishStatus: i % 3 === 2 ? "published" : "draft",
                   updatedAt: new Date(2026, 10, 22 - i * 2).toISOString(),
                 })) || [article],
-            writable: true,
+            writable: !d.readOnly,
             offset: 0,
             nextOffset: null,
             query: args.query,
@@ -194,9 +194,42 @@ class App {
         return { structuredContent: { kind: "reader", article, markdown: d.markdown } };
       case "task_overview":
         return { structuredContent: { kind: "overview", article, userId: "author" } };
+      case "reading_state":
+      case "save_reading": {
+        const key = "cloud:" + args.organizationSlug + ":" + args.materialId;
+        const current = JSON.parse(sessionStorage.getItem(key)) || {
+          revision: 0,
+          notes: [],
+          marks: [],
+          position: null,
+        };
+        if (name === "reading_state") return { structuredContent: current };
+        if (d.syncError) return { content: [{ text: "offline" }] };
+        const patch = args.patch;
+        if (patch.expectedRevision !== current.revision)
+          return { structuredContent: { applied: false, revision: current.revision } };
+        current.position = patch.position || current.position;
+        current.notes = [
+          ...(patch.notes || []),
+          ...current.notes.filter(
+            (n) =>
+              !patch.deleteNotes?.includes(n.id) &&
+              !patch.notes?.some((other) => other.id === n.id),
+          ),
+        ];
+        current.marks = [
+          ...current.marks.filter(
+            (m) => !patch.deleteMarks?.some((x) => x.ratio === m.ratio && x.index === m.index),
+          ),
+          ...(patch.marks || []),
+        ];
+        current.revision++;
+        sessionStorage.setItem(key, JSON.stringify(current));
+        return { structuredContent: { applied: true, revision: current.revision } };
+      }
       case "read_epub": {
         const raw = atob(d.epub);
-        const part = raw.slice(args.offset, args.offset + 512);
+        const part = raw.slice(args.offset, args.offset + (d.chunkSize || 512));
         return {
           structuredContent: {
             chunks: [{ data: btoa(part), offset: args.offset, size: raw.length }],
@@ -211,7 +244,7 @@ class App {
             organizationSlug: args.organizationSlug,
             target: article,
             items: d.epub
-              ? [{ id: "epub", kind: "epub", epubName: "example.epub" }]
+              ? [d.material || { id: "epub", kind: "epub", epubName: "example.epub" }]
               : [{ id: "note", title: "Walk along the canal", preview: "Field notes" }],
           },
         };
@@ -220,6 +253,7 @@ class App {
           return {
             structuredContent: {
               excerpt: true,
+              location: args.location,
               label: "Save reference",
               text: args.text,
               organizationSlug: args.organizationSlug,

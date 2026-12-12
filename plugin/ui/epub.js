@@ -48,8 +48,6 @@ export async function parseBook(file) {
   if (!file || !/\.epub$/i.test(file.name) || !file.size || file.size > 50 * MiB)
     throw new Error(t("Choose an EPUB up to 50 MiB."));
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  const id = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
   let files;
   try {
     files = unpack(bytes);
@@ -88,13 +86,6 @@ export async function parseBook(file) {
       items.find((el) => attr(el, "properties").split(/\s+/).includes(value)),
       "id",
     );
-  const cover = manifest.get(
-    property("cover-image") ||
-      attr(
-        all(pkg, "meta").find((el) => attr(el, "name") === "cover"),
-        "content",
-      ),
-  );
   const nav = manifest.get(property("nav"));
   const ncx = manifest.get(
     attr(all(pkg, "spine")[0], "toc") ||
@@ -157,10 +148,8 @@ export async function parseBook(file) {
     return "data:image/" + (type === "jpg" ? "jpeg" : type) + ";base64," + btoa(raw);
   }
   const metadata = {
-    id,
     title: label(all(pkg, "title")[0]) || file.name.replace(/\.epub$/i, ""),
     author: all(pkg, "creator").map(label).filter(Boolean).join(" · "),
-    cover: picture(cover),
     count: paths.length,
   };
   let total = 0;
@@ -277,7 +266,5 @@ export async function parseBook(file) {
       number++;
     }
   }
-  // Reuse the exact bytes that were parsed and hashed, even if the source file changes.
-  const copy = () => new File([bytes], file.name, { type: "application/epub+zip" });
-  return { metadata, toc, chapter, progress, searchSection, copy };
+  return { metadata, toc, chapter, progress, searchSection };
 }

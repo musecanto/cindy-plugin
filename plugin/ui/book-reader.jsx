@@ -1,11 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  Cloud,
+  CloudOff,
+  RefreshCw,
   ArrowLeft,
   Bookmark,
   Check,
   ChevronLeft,
   ChevronRight,
   ListTree,
+  NotebookPen,
+  Highlighter,
   Minus,
   Plus,
   Search,
@@ -17,7 +22,16 @@ import { Button } from "./components/button";
 import { Input } from "./components/input";
 import { IconButton, Notice, Receipt, useRequest } from "./common";
 import { Proposal } from "./reading";
-import { position, remember } from "./bookshelf.js";
+import {
+  position,
+  remember,
+  saveAnnotations,
+  readDraft,
+  saveDraft,
+  retainExcerpt,
+} from "./reading-state";
+import { BookNotes } from "./book-notes";
+import { selectedPassage, markPassages } from "./annotations";
 import { t } from "../../i18n/runtime.js";
 
 const styleKey = "musecanto.typography";
@@ -237,49 +251,199 @@ function Contents({ book, marks, current, visit, close }) {
     </aside>
   );
 }
-export function BookReader({ book, back, workspace }) {
-  const { id, title, count } = book.metadata;
-  const [place, setPlace] = useState(() => position(id));
+export function BookReader({ book, storageKey, back, workspace, session }) {
+  const [sync, setSync] = useState(() => session.snapshot().status);
+  const syncText = {
+    synced: t("Synced"),
+    saving: t("Syncing…"),
+    merge: t("Merge local records"),
+    offline: session.needsConsent() ? t("Merge failed · retry") : t("Retry sync"),
+    local: t("Only on this device"),
+    conflict: t("Conflict · both kept"),
+    storage: t("Local save failed. Keep this page open."),
+  }[sync];
+  const navigated = useRef(false);
+  const { title, count } = book.metadata;
+  const [place, setPlace] = useState(() => {
+    const cloud = session.snapshot().state;
+    const previous = { ...position(storageKey), ...cloud.position, marks: cloud.marks };
+    return previous.index >= 0 && previous.index < count
+      ? previous
+      : { index: 0, ratio: 0, percent: 0, marks: [] };
+  });
+  const [notes, setNotes] = useState(() => session.snapshot().state.notes);
+  const [draft, setDraftState] = useState(() => readDraft(storageKey));
+  const [journal, setJournal] = useState(
+    () => !!draft || (!narrow() && !!place.journal && notes.length > 0),
+  );
+  const [activeId, setActiveId] = useState(null);
+  const [noteError, setNoteError] = useState("");
+  const showBoth = () => window.innerWidth >= 1150;
+  const journalRef = useRef(journal);
+
   const [marks, setMarks] = useState(place.marks);
   const [percent, setPercent] = useState(place.percent);
   const [ratio, setRatio] = useState(place.ratio);
   const [caption, setCaption] = useState("");
   const [current, setCurrent] = useState();
   const [error, setError] = useState("");
-  const [drawer, setDrawer] = useState(() => !narrow());
+  const [drawer, setDrawer] = useState(() => !narrow() && (!journal || showBoth()));
   const [style, setStyle] = useState(false);
   const [prefs, setPrefs] = useState(
     () => JSON.parse(localStorage.getItem(styleKey)) || { size: 19, font: "serif", tone: "auto" },
   );
-  const [selection, setSelection] = useState("");
+  const [selection, setSelection] = useState(null);
   const [success, setSuccess] = useState(false);
   const op = useRequest();
   const area = useRef(),
     article = useRef(),
     active = useRef(place),
     anchors = useRef(new Map());
+  useEffect(() => {
+    let old = session.snapshot().state;
+    const unsubscribe = session.subscribe((state, status) => {
+      setSync(status);
+      if (state.notes !== old.notes) {
+        setNotes(state.notes);
+        setPlace({ index: active.current.index, ratio: active.current.ratio });
+      }
+      if (state.marks !== old.marks) {
+        setMarks(state.marks);
+        active.current = { ...active.current, marks: state.marks };
+      }
+      if (
+        state.position &&
+        state.position !== old.position &&
+        state.position.index < count &&
+        (state.position.index !== active.current.index ||
+          Math.abs(state.position.ratio - active.current.ratio) > 0.001)
+      )
+        setPlace(state.position);
+      old = state;
+    });
+    const pull = () => {
+      if (!["merge", "local"].includes(session.snapshot().status)) void session.flush(true);
+    };
+    const push = () => void session.flush();
+    if (["saving", "conflict"].includes(session.snapshot().status)) push();
+    window.addEventListener("focus", pull);
+    window.addEventListener("online", pull);
+    window.addEventListener("pagehide", push);
+    return () => {
+      unsubscribe();
+      window.removeEventListener("focus", pull);
+      window.removeEventListener("online", pull);
+      window.removeEventListener("pagehide", push);
+      push();
+    };
+  }, [session, count]);
   const index = place.index;
   const marked = marks.find((mark) => mark.index === index && Math.abs(mark.ratio - ratio) < 0.012);
-  function visit({ index, ratio = 0, anchor, match }) {
+  function setDraft(next) {
+    if (next && next.originalComment === undefined)
+      next = { ...next, originalComment: next.comment };
+    setDraftState(next);
+    try {
+      saveDraft(storageKey, next);
+      setNoteError("");
+    } catch {
+      setNoteError(t("Local save failed. Keep this page open."));
+    }
+  }
+  useEffect(() => {
+    function resize() {
+      if (!showBoth() && journalRef.current) setDrawer(false);
+    }
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  function showNotes(show) {
+    setJournal(show);
+    journalRef.current = show;
+    if (show && !showBoth()) setDrawer(false);
+    setStyle(false);
+    save(active.current);
+  }
+  function visit({ index, ratio = 0, anchor, match, noteId }) {
     if (index < 0 || index >= count) return;
     setStyle(false);
     setSuccess(false);
-    setSelection("");
-    if (narrow()) setDrawer(false);
-    setPlace({ index, ratio, anchor, match });
+    setSelection(null);
+    setActiveId(noteId || null);
+    if (narrow()) {
+      setDrawer(false);
+      showNotes(false);
+    }
+    navigated.current = true;
+    setPlace({ index, ratio, anchor, match, noteId });
   }
   function save(next) {
     active.current = next;
     try {
-      remember(id, next);
+      remember(storageKey, { ...next, title, journal: journalRef.current });
     } catch {
       setError(t("Local save failed. Keep this page open."));
     }
+  }
+  function makeNote() {
+    const found = notes.find(
+      (n) => n.index === index && n.start === selection.start && n.quote === selection.quote,
+    );
+    return (
+      found || {
+        id: crypto.randomUUID(),
+        index,
+        title: caption,
+        percent,
+        ratio: active.current.ratio,
+        ...selection,
+        comment: "",
+      }
+    );
+  }
+  function editPassage() {
+    const note = makeNote();
+    setDraft(note);
+    setActiveId(note.id);
+    showNotes(true);
+    window.getSelection()?.removeAllRanges();
+    setSelection(null);
+  }
+  function updateNote(note, remove = false) {
+    const { originalComment, ...value } = note;
+    const current = notes.find((n) => n.id === note.id);
+    const conflict =
+      !remove &&
+      current &&
+      originalComment !== undefined &&
+      originalComment !== current.comment &&
+      note.comment !== current.comment;
+    if (conflict) value.id = crypto.randomUUID();
+    const rest = notes.filter((n) => n.id !== value.id);
+    const next = remove ? rest : [{ ...value, comment: note.comment.trim() }, ...rest];
+    try {
+      saveAnnotations(storageKey, next);
+    } catch {
+      setNoteError(t("Could not save notes on this device. Check available storage."));
+      return false;
+    }
+    setNoteError("");
+    session.change({ notes: next });
+    setNotes(next);
+    if (draft?.id === note.id) setDraft(null);
+    setSelection(null);
+    window.getSelection()?.removeAllRanges();
+    if (conflict) setSync("conflict");
+    const noteId = remove ? null : value.id;
+    setActiveId(noteId);
+    setPlace({ index, ratio: active.current.ratio });
+    return true;
   }
   function toggleMark() {
     const next = marked
       ? marks.filter((m) => m !== marked)
       : [...marks, { index, ratio: active.current.ratio, title: caption, percent }];
+    session.change({ marks: next });
     setMarks(next);
     save({ ...active.current, marks: next });
   }
@@ -300,12 +464,20 @@ export function BookReader({ book, back, workspace }) {
       setError(e.message);
       return;
     }
-    const hit = highlight(chapter.content, place.match);
+    const searchHit = highlight(chapter.content, place.match);
+    const targetNote = markPassages(
+      chapter.content,
+      notes.filter((n) => n.index === index),
+      place.noteId,
+    );
+    const hit = targetNote || searchHit;
+    if (place.noteId && !targetNote)
+      setError(t("The original passage could not be located. Your note is still available."));
     content.replaceChildren(chapter.content);
     anchors.current = chapter.anchors;
     const entries = book.toc.filter((entry) => entry.index === index);
     let frame;
-    function update() {
+    function update(fromScroll = false) {
       const top = scroller.getBoundingClientRect().top;
       const range = scroller.scrollHeight - scroller.clientHeight;
       const ratio = range > 0 ? Math.min(1, Math.max(0, scroller.scrollTop / range)) : 0;
@@ -315,17 +487,28 @@ export function BookReader({ book, back, workspace }) {
             !e.anchor ||
             (anchors.current.get(e.anchor)?.getBoundingClientRect().top ?? top) <= top + 90,
         ) || entries[0];
-      const text = item?.title || chapter.title || t("Section {number}", { number: index + 1 });
+      const text =
+        item?.title ||
+        (chapter.title !== "Unknown" && chapter.title) ||
+        t("Section {number}", { number: index + 1 });
       const percent = book.progress(index, range <= 0 && index === count - 1 ? 1 : ratio);
       setCurrent(item);
       setCaption(text);
       setPercent(percent);
       setRatio(ratio);
-      save({ index, ratio, percent, marks: active.current.marks });
+      const moved =
+        navigated.current ||
+        (fromScroll === true && Math.abs(active.current.ratio - ratio) > 0.00001);
+      navigated.current = false;
+      save({ index, ratio, percent, chapter: text, marks: active.current.marks });
+      if (moved) session.change({ position: { index, ratio, percent, chapter: text } });
     }
     const onScroll = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(update);
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        update(true);
+      });
     };
     function restore() {
       const target = hit || anchors.current.get(place.anchor);
@@ -348,35 +531,37 @@ export function BookReader({ book, back, workspace }) {
       Promise.allSettled(pending.map((img) => img.decode())).then(() => {
         if (!cancelled && !touched) restore();
       });
+    window.addEventListener("pagehide", update);
     scroller.addEventListener("scroll", onScroll);
     scroller.addEventListener("wheel", touch);
     scroller.addEventListener("pointerdown", touch);
     return () => {
       cancelled = true;
+      window.removeEventListener("pagehide", update);
       cancelAnimationFrame(frame);
       scroller.removeEventListener("scroll", onScroll);
       scroller.removeEventListener("wheel", touch);
       scroller.removeEventListener("pointerdown", touch);
     };
-  }, [place]);
+  }, [place, notes]);
   useLayoutEffect(() => {
     const node = area.current;
     node.scrollTop = active.current.ratio * (node.scrollHeight - node.clientHeight);
-  }, [prefs, drawer]);
+  }, [prefs, drawer, journal]);
   useEffect(() => {
     function selected() {
       const sel = window.getSelection();
-      const text =
-        sel?.rangeCount && article.current.contains(sel.getRangeAt(0).commonAncestorContainer)
-          ? sel.toString().trim()
-          : "";
-      setSelection(text);
-      if (text) setSuccess(false);
+      const passage = selectedPassage(article.current, sel);
+      setSelection(passage);
+      if (passage) setSuccess(false);
     }
     function keys(e) {
       if (e.key === "Escape") {
         if (proposal || op.busy) return;
+        e.preventDefault();
         if (style) setStyle(false);
+        else if (selection) window.getSelection()?.removeAllRanges();
+        else if (journal) showNotes(false);
         else if (drawer && narrow()) setDrawer(false);
         else back();
         return;
@@ -400,17 +585,18 @@ export function BookReader({ book, back, workspace }) {
       document.removeEventListener("keydown", keys);
     };
   });
-  const proposal = workspace?.proposal?.bookId === id ? workspace.proposal : null;
+  const proposal = workspace.proposal;
   return (
     <main className={"folio " + prefs.tone}>
       <header className="folio-bar">
-        <IconButton label={t("Local bookshelf")} onClick={back} disabled={op.busy}>
+        <IconButton label={t("Back to references")} onClick={back} disabled={op.busy}>
           <ArrowLeft />
         </IconButton>
         <IconButton
           label={t("Contents")}
           aria-pressed={drawer}
           onClick={() => {
+            if (!drawer && !showBoth()) showNotes(false);
             setDrawer(!drawer);
             setStyle(false);
           }}
@@ -427,6 +613,15 @@ export function BookReader({ book, back, workspace }) {
           onClick={toggleMark}
         >
           <Bookmark fill={marked ? "currentColor" : "none"} />
+        </IconButton>
+        <IconButton
+          label={t("Reading notes")}
+          aria-pressed={journal}
+          onClick={() => showNotes(!journal)}
+          className="notes-toggle"
+        >
+          <NotebookPen />
+          {!!notes.length && <span>{notes.length}</span>}
         </IconButton>
         <IconButton
           label={t("Reading preferences")}
@@ -453,7 +648,10 @@ export function BookReader({ book, back, workspace }) {
           tabIndex={0}
           onPointerDown={() => {
             setStyle(false);
-            if (narrow()) setDrawer(false);
+            if (narrow()) {
+              setDrawer(false);
+              if (journal) showNotes(false);
+            }
           }}
         >
           {error && (
@@ -466,6 +664,14 @@ export function BookReader({ book, back, workspace }) {
             ref={article}
             style={{ fontSize: prefs.size, fontFamily: "var(--" + prefs.font + ")" }}
             onClick={(e) => {
+              const mark = e.target.closest("mark[data-note]");
+              if (mark) {
+                e.preventDefault();
+                if (!window.getSelection()?.isCollapsed) return;
+                setActiveId(mark.dataset.note);
+                showNotes(true);
+                return;
+              }
               const link = e.target.closest("a[data-index]");
               if (!link) return;
               e.preventDefault();
@@ -473,6 +679,20 @@ export function BookReader({ book, back, workspace }) {
             }}
           />
         </div>
+        {journal && (
+          <BookNotes
+            notes={notes}
+            syncText={syncText}
+            bookTitle={title}
+            draft={draft}
+            setDraft={setDraft}
+            activeId={activeId}
+            close={() => showNotes(false)}
+            visit={(note) => visit({ ...note, noteId: note.id })}
+            save={(note) => updateNote(note)}
+            remove={(note) => updateNote(note, true)}
+          />
+        )}
       </div>
       <footer className="folio-bar">
         <IconButton
@@ -482,10 +702,27 @@ export function BookReader({ book, back, workspace }) {
         >
           <ChevronLeft />
         </IconButton>
+        <button
+          type="button"
+          className={"reading-sync " + sync}
+          title={syncText}
+          aria-label={syncText}
+          disabled={sync === "local" || sync === "saving"}
+          onClick={() => void session.sync()}
+        >
+          {sync === "offline" || sync === "local" ? (
+            <CloudOff />
+          ) : sync === "saving" ? (
+            <RefreshCw />
+          ) : (
+            <Cloud />
+          )}
+          <span>{syncText}</span>
+        </button>
         <span>
           {index + 1} / {count}
         </span>
-        <progress max="100" value={percent} />
+        <progress aria-label={t("Reading progress")} max="100" value={percent} />
         <span>{percent}%</span>
         <IconButton
           disabled={index >= count - 1}
@@ -495,9 +732,14 @@ export function BookReader({ book, back, workspace }) {
           <ChevronRight />
         </IconButton>
       </footer>
-      {(op.error || op.busy || proposal || success || (selection && workspace?.writable)) && (
+      {(op.error || op.busy || proposal || success || selection || noteError) && (
         <div className="clipping">
           <Notice {...op} />
+          {noteError && (
+            <div role="alert" className="notice error">
+              {noteError}
+            </div>
+          )}
           {proposal ? (
             <Proposal
               proposal={proposal}
@@ -505,7 +747,23 @@ export function BookReader({ book, back, workspace }) {
               decide={(tool, p) =>
                 op.run(async () => {
                   await workspace.decide(tool, p);
-                  setSuccess(tool === "confirm_save");
+                  if (tool === "confirm_save") {
+                    try {
+                      const next = retainExcerpt(workspace.scope, p);
+                      if (next) {
+                        session.change({ notes: next });
+                        setNotes(next);
+                        setPlace({ index, ratio: active.current.ratio });
+                      }
+                      setSuccess(true);
+                    } catch {
+                      setNoteError(
+                        t(
+                          "Excerpt saved to references, but the highlight could not be saved on this device.",
+                        ),
+                      );
+                    }
+                  }
                 })
               }
             />
@@ -517,27 +775,59 @@ export function BookReader({ book, back, workspace }) {
               </IconButton>
             </Receipt>
           ) : (
-            selection &&
-            workspace?.writable && (
-              <Button
-                disabled={op.busy || selection.length > 10000}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() =>
-                  op.run(async () => {
-                    await workspace.preview(
-                      id,
-                      [title, caption].filter(Boolean).join(" · ").slice(0, 150),
-                      selection,
-                    );
-                    window.getSelection()?.removeAllRanges();
-                  })
-                }
-              >
-                <TextQuote />
-                {selection.length > 10000
-                  ? t("Select up to 10,000 characters")
-                  : t("Review excerpt")}
-              </Button>
+            selection && (
+              <div className="quote-tools" onMouseDown={(e) => e.preventDefault()}>
+                {selection.quote.length > 10000 ? (
+                  <small>{t("Select up to 10,000 characters")}</small>
+                ) : (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={op.busy}
+                      onClick={() => updateNote(makeNote())}
+                    >
+                      <Highlighter />
+                      {t("Highlight")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={op.busy}
+                      onClick={
+                        draft
+                          ? () => {
+                              showNotes(true);
+                              window.getSelection()?.removeAllRanges();
+                            }
+                          : editPassage
+                      }
+                    >
+                      <NotebookPen />
+                      {draft ? t("Resume note") : t("Add note")}
+                    </Button>
+                    {workspace.writable && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={op.busy}
+                        onClick={() => {
+                          const note = makeNote();
+                          op.run(async () => {
+                            await workspace.preview(
+                              [title, caption].filter(Boolean).join(" · ").slice(0, 150),
+                              note,
+                            );
+                            window.getSelection()?.removeAllRanges();
+                          });
+                        }}
+                      >
+                        <TextQuote />
+                        {t("Review excerpt")}
+                      </Button>
+                    )}
+                  </>
+                )}
+              </div>
             )
           )}
         </div>

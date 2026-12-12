@@ -66,6 +66,11 @@ export function fixture() {
         return { resource: { id: "inbox", name: "Inbox" } };
       case "list_reference_materials":
         return { items: [{ id: "note", title: "Field notes" }], nextOffset: null };
+      case "get_reference_reading":
+        return { position: null, revision: 0, notes: [], marks: [] };
+      case "update_reference_reading":
+        writes.push({ tool: name, input });
+        return { applied: true, revision: 1 };
       case "read_reference_epub":
         return {
           offset: input.offset,

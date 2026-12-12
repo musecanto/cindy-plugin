@@ -1,281 +1,399 @@
-/* Local library */
-.welcome .shelf-open {
-  margin-top: 20px;
-}
-@media (max-width: 650px) {
-  .desk .mast .actions {
-    flex-wrap: wrap;
-    max-width: 100%;
-  }
-  .desk .mast .shelf-open {
-    padding-inline: 10px;
-  }
-}
-@media (max-width: 540px) {
-  .desk .mast .actions {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .mast .shelf-open {
-    margin-right: auto;
-  }
-}
-.bookshelf {
-  min-height: 100dvh;
-}
-.bookshelf header {
-  min-height: 76px;
-  color: var(--sub);
-}
-.bookshelf header span,
-.book-kicker {
+/* EPUB materials share the same grid as links, images and text. */
+.book-kicker,
+.epub-details,
+.epub-details > span {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 13px;
-}
-.bookshelf header button {
-  margin-left: -10px;
-}
-.bookshelf.dropping:after {
-  content: "EPUB +";
-  inset: 12px;
-  position: fixed;
-  display: grid;
-  place-items: center;
-  z-index: 10;
-  background: color-mix(in srgb, var(--card) 90%, transparent);
-  color: var(--brand);
-  font-size: 32px;
-  border: 2px dashed;
-  border-radius: 18px;
-  pointer-events: none;
-}
-.book-hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  background: var(--paper);
-  border-radius: 20px;
-  padding: clamp(28px, 4vw, 60px);
-  display: flex;
-  align-items: center;
-  gap: clamp(22px, 4vw, 48px);
-  min-height: 290px;
-}
-.book-kicker {
-  font-weight: 600;
-  color: var(--brand);
-  letter-spacing: 0.04em;
 }
 .material .book-kicker {
-  margin-bottom: 10px;
-}
-.material .book-kicker svg {
-  margin: 0;
-}
-.book-hero > div:last-child {
-  max-width: 48%;
-}
-.book-hero h1 {
-  font: 700 clamp(26px, 2.6vw, 38px)/1.4 var(--serif);
-  margin: 10px 0 6px;
-  text-wrap: balance;
-}
-.book-hero p {
-  max-width: 31em;
-  text-wrap: pretty;
-  color: var(--body);
-  line-height: 1.8;
-}
-.book-hero button {
-  margin-top: 20px;
-}
-.book-hero .volume {
-  width: clamp(105px, 13vw, 160px);
-  transform: rotate(-5deg);
-  margin-left: 6px;
-}
-.book-hero .landscape {
-  width: 54%;
-  mask-image: linear-gradient(to right, transparent, #0002 20%, #000 68%);
-}
-.book-meter {
-  white-space: nowrap;
-  display: flex;
-  gap: 10px;
-  align-items: center;
   font-size: 12px;
-  color: var(--body);
-  font-variant-numeric: tabular-nums;
+  color: var(--brand);
+  margin-bottom: 12px;
 }
-.book-hero .book-meter {
-  margin-top: 10px;
-  max-width: 240px;
+.material .book-kicker svg,
+.material.epub-card svg {
+  margin: 0;
+  color: inherit;
 }
-.book-meter progress,
-.folio progress {
-  min-width: 0;
-  width: 100%;
-  height: 4px;
-  appearance: none;
-  border: none;
-}
-.book-meter progress::-webkit-progress-bar,
-.folio progress::-webkit-progress-bar {
-  background: color-mix(in srgb, var(--sub) 20%, transparent);
-  border-radius: 5px;
-}
-.book-meter progress::-webkit-progress-value,
-.folio progress::-webkit-progress-value {
-  background: var(--brand);
-  border-radius: 5px;
-}
-.bookshelf .book-list-head {
-  margin: 34px 0 22px;
-}
-.book-list-head h2 span {
-  font: 500 13px var(--sans);
-  color: var(--sub);
-}
-.book-list-head label {
+.desk .material.epub-card {
   position: relative;
-  min-width: 120px;
-  flex: 1;
-}
-.book-list-head label svg {
-  position: absolute;
-  left: 11px;
-  top: 11px;
-  color: var(--sub);
-}
-.book-list-head input {
-  padding-left: 32px;
-  max-width: 240px;
-  font-size: 13px;
-}
-.book-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(166px, 100%), 1fr));
-  gap: 26px clamp(20px, 3.4vw, 46px);
-  margin: 22px 0;
-}
-.book-list article {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.book-spine {
+  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  align-items: center;
+  gap: 17px 20px;
+  padding: 21px 21px 16px;
   text-align: left;
-  display: block;
-  margin-bottom: auto;
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s;
+  overflow: hidden;
 }
-.book-spine strong {
+.desk .epub-card:hover {
+  border-color: color-mix(in srgb, var(--brand) 50%, var(--stroke));
+  box-shadow: 0 6px 20px #1508000d;
+}
+.epub-jacket {
+  position: relative;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 11px;
+  height: 99px;
+  border-radius: 3px 7px 7px 3px;
+  background:
+    linear-gradient(90deg, #0003, transparent 5%, #fff2 7%, #0002 9%, transparent 12%),
+    linear-gradient(140deg, #ab5634, #6d3024);
+  color: #ffe0ae;
+  box-shadow:
+    0 6px 10px -5px #250e0655,
+    inset 0 0 0 1px #0002;
+  letter-spacing: 0.15em;
+  font:
+    500 10px Georgia,
+    serif;
+}
+.epub-jacket:after {
+  position: absolute;
+  content: "";
+  inset: 6px 5px 6px 10px;
+  border: 1px solid #efc58477;
+  border-radius: 1px 4px 4px 1px;
+}
+.epub-info {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.epub-info strong {
+  font: 700 19px/1.45 var(--serif);
+}
+.epub-info > span {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--body);
+}
+.epub-info > * {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  line-height: 1.6;
-  font-size: 15px;
-  margin: 17px 0 4px;
 }
-.volume {
-  width: 100%;
-  aspect-ratio: 0.7;
-  display: flex;
-  position: relative;
-  overflow: hidden;
-  border-radius: 3px 7px 7px 3px;
-  box-shadow:
-    0 1px 2px #28170630,
-    0 9px 16px -7px #28170655;
-  background: linear-gradient(145deg, #8a4938, #531e20);
-  color: #ffebc0;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  font-family: var(--serif);
+.epub-info > small {
+  -webkit-line-clamp: 1;
+}
+.epub-details {
+  grid-column: 1/-1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  border-top: 1px solid var(--stroke);
+  padding-top: 13px;
+  gap: 8px 14px;
+  color: var(--sub);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.epub-start {
+  margin-right: auto;
+  color: var(--brand);
+  font-weight: 600;
+  font-size: 13px;
+}
+.epub-start svg {
   transition: transform 0.2s;
 }
-.volume strong {
-  padding: 0 14%;
-  text-align: center;
-  margin: 0;
+.epub-card:hover .epub-start svg {
+  transform: translateX(3px);
 }
-.volume:after {
-  content: "";
+.epub-card progress {
   position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 0 1px #2714001c;
-  background: linear-gradient(
-    to right,
-    #0003,
-    transparent 2%,
-    #fff2 3%,
-    #0002 5%,
-    #fff1 7%,
-    transparent 10%
-  );
-}
-.volume img {
+  inset: auto 0 0;
   width: 100%;
-  height: 100%;
-  object-fit: contain;
-  background: var(--hover);
 }
-.book-spine:hover .volume {
-  transform: translateY(-4px);
+.epub-card progress,
+.folio progress,
+.opening-book progress {
+  display: block;
+  appearance: none;
+  height: 3px;
+  border: none;
+  accent-color: var(--brand);
 }
-.book-list .book-meter {
-  flex: 1;
+:is(.epub-card, .folio, .opening-book) progress::-webkit-progress-bar {
+  background: var(--stroke);
+  border-radius: 3px;
 }
-.book-list .line {
-  margin-top: 4px;
+:is(.epub-card, .folio, .opening-book) progress::-webkit-progress-value {
+  background: var(--brand);
+  border-radius: 3px;
 }
-@media (max-width: 760px) {
-  .book-hero {
-    padding: 26px 22px 100px;
-  }
-  .book-hero .landscape {
-    height: 155px;
-    top: auto;
-    bottom: 0;
-    width: 100%;
-    mask-image: linear-gradient(transparent, #000 68%);
-  }
-  .book-hero > div:last-child {
-    max-width: none;
-  }
-  .book-hero h1 {
-    font-size: 22px;
-  }
-  .book-list {
-    grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-    gap: 22px;
-  }
-  .book-list-head .actions {
-    max-width: 100%;
-  }
-  .book-list-head input {
-    max-width: none;
+.opening-book {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  place-items: center;
+  gap: 14px;
+  padding: 20px;
+  background: var(--card);
+}
+.opening-book > button {
+  justify-self: start;
+}
+.opening-book section {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
+  max-width: 380px;
+  margin-bottom: 60px;
+}
+.opening-book section > svg {
+  color: var(--brand);
+}
+.opening-book h2 {
+  font: 700 23px/1.5 var(--serif);
+}
+.opening-book progress {
+  width: min(220px, 70vw);
+}
+.opening-book progress:indeterminate {
+  background: linear-gradient(90deg, var(--hover), var(--brand), var(--hover));
+  background-size: 200%;
+  animation: reading-load 1.5s infinite linear;
+}
+@keyframes reading-load {
+  to {
+    background-position: -200%;
   }
 }
-@media (max-width: 450px) {
-  .book-hero .volume {
-    display: none;
+.folio .notes-toggle {
+  position: relative;
+}
+.notes-toggle > span {
+  position: absolute;
+  right: -4px;
+  top: -3px;
+  font-size: 10px;
+  line-height: 15px;
+  min-width: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.folio mark[data-note] {
+  background: linear-gradient(transparent 14%, color-mix(in srgb, #e8aa33 31%, transparent) 14%);
+  border-bottom: 1px solid color-mix(in srgb, #dd9922 60%, transparent);
+  cursor: pointer;
+  box-decoration-break: clone;
+}
+.folio mark[data-note]:hover,
+.folio mark[data-note].note-focus {
+  background: color-mix(in srgb, #eea431 43%, transparent);
+}
+.folio .quote-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px;
+  padding: 6px;
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+}
+.folio .clipping {
+  width: max-content;
+  box-shadow: 0 7px 26px #15090025;
+}
+.folio .clipping:has(.review) {
+  width: 100%;
+}
+.folio .quote-tools > button {
+  padding-inline: 9px;
+}
+.book-notes {
+  flex: none;
+  width: clamp(286px, 24vw, 360px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-left: 1px solid var(--stroke);
+  background: color-mix(in srgb, var(--card) 65%, var(--hover));
+  padding: 14px 15px 0;
+}
+.book-notes .line strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.book-notes .line strong svg {
+  color: var(--brand);
+}
+.book-notes .line strong span {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sub);
+}
+.book-notes > small {
+  margin-top: -10px;
+}
+.book-notes input,
+.book-notes textarea {
+  font-size: 13px;
+  background: var(--card);
+  border-color: var(--stroke);
+  box-shadow: none;
+  flex: none;
+}
+.book-notes textarea {
+  min-height: 144px;
+  max-height: 38dvh;
+  resize: vertical;
+  line-height: 1.7;
+}
+.book-notes form,
+.note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 2px 2px 20px;
+}
+.book-notes form {
+  border-top: 1px solid var(--stroke);
+  padding-top: 15px;
+}
+.book-notes blockquote {
+  white-space: pre-wrap;
+  font: 15px/1.75 var(--serif);
+  color: var(--body);
+  border-left: 2px solid #d6a051;
+  padding-left: 11px;
+}
+.note-list section {
+  border-radius: 11px;
+  border: 1px solid var(--stroke);
+  background: var(--card);
+}
+.note-list section[aria-current],
+.note-list section:hover {
+  border-color: color-mix(in srgb, var(--brand) 45%, var(--stroke));
+}
+.jump-note {
+  display: grid;
+  gap: 10px;
+  padding: 14px 14px 4px;
+  width: 100%;
+  text-align: left;
+}
+.jump-note span {
+  font-size: 13px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+.jump-note blockquote {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+}
+.book-notes .actions {
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 4px;
+}
+.note-empty {
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--sub);
+  margin-top: 40px;
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  text-align: center;
+}
+@media (max-width: 800px) {
+  .book-notes {
+    position: absolute;
+    z-index: 2;
+    inset: 0 0 0 auto;
+    width: min(340px, 94vw);
+    box-shadow: -10px 0 30px #0002;
   }
-  .book-list-head .actions {
-    width: 100%;
+  .folio .clipping {
+    max-width: calc(100% - 16px);
   }
-  .bookshelf header span {
-    font-size: 11px;
+  .folio .quote-tools {
+    justify-content: center;
   }
-  .book-list {
-    gap: 16px;
+  .folio .quote-tools > button {
+    font-size: 12px;
+    gap: 4px;
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 420px) {
+  .desk .material.epub-card {
+    gap: 13px;
+    padding: 16px;
+    grid-template-columns: 62px minmax(0, 1fr);
+  }
+  .epub-jacket {
+    height: 88px;
+  }
+  .epub-details {
+    gap: 7px;
   }
 }
 
+body:has(.desk, .folio, .opening-book) {
+  background: transparent;
+}
+.folio.auto,
+main.opening-book {
+  background: color-mix(in srgb, var(--card) 12%, transparent);
+}
+.folio.auto {
+  --stroke: color-mix(in srgb, var(--fg) 12%, transparent);
+}
+.folio.auto :is(.book-contents, .book-notes, .folio-bar) {
+  background: color-mix(in srgb, var(--card) 46%, transparent);
+  backdrop-filter: blur(20px);
+}
+.folio.auto :is(.book-notes input, .book-notes textarea, .note-list section, .book-contents input) {
+  background: color-mix(in srgb, var(--card) 60%, transparent);
+}
+.folio .reading-sync {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 30px;
+  max-width: 26%;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.reading-sync svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.reading-sync:is(.conflict, .merge, .offline, .storage, :hover) {
+  color: var(--brand);
+}
+@media (max-width: 800px) {
+  .folio.auto :is(.book-notes, .book-contents) {
+    background: color-mix(in srgb, var(--card) 93%, transparent);
+  }
+  .reading-sync:is(.local, .saving, .synced) span {
+    display: none;
+  }
+  .folio footer progress {
+    flex: 1;
+    min-width: 16px;
+  }
+}
 /* Keep navigation and chapter scrolling independent. */
 .folio {
   display: grid;
