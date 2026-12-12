@@ -82,7 +82,7 @@ async function connect(callId, expectedAccountId) {
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.3.2" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.4.0" },
   });
   if (init.protocolVersion !== protocol)
     throw new Error(t("This MuseCanto MCP protocol version is unsupported."));
@@ -184,6 +184,7 @@ function articleLocation(resource, organizationSlug) {
     name: resource.name,
     organizationSlug,
     book: resource.bookName || resource.bookSlug,
+    bookId: resource.bookId,
     url: resource.url,
     version: resource.version,
   };
@@ -205,9 +206,10 @@ async function readArticle(call, organizationSlug, documentId, mode = "summary")
     throw new Error(t("Select a regular article for this task."));
   if (!full) return article;
   if (article.totalLength > 100000) {
-    const message = mode === "reader"
-      ? t("This article is too long to preview here. Read it in MuseCanto.")
-      : t("This article exceeds the revision size limit. Edit it in MuseCanto.");
+    const message =
+      mode === "reader"
+        ? t("This article is too long to preview here. Read it in MuseCanto.")
+        : t("This article exceeds the revision size limit. Edit it in MuseCanto.");
     throw new Error(message);
   }
   let markdown = article.markdown;
@@ -251,12 +253,19 @@ function changePreview(before, after) {
   };
 }
 
-async function handle(msg, session) {
+function pendingPreview(pending) {
+  return pending && !pending.receipt
+    ? { proposalId: pending.id, attempted: pending.attempted, ...pending.preview }
+    : null;
+}
+
+async function handle(msg, session, desk = false) {
   const args = msg.args;
   const call = await connect(msg.callId);
   const identity = await call("whoami", {});
   const userId = identity.user.id;
   const candidateKey = "musecanto.candidate." + userId;
+  const deskKey = "musecanto.desk." + userId;
   if (args.userId && args.userId !== userId)
     throw new Error(t("The account has changed. Reopen the article picker."));
   if (msg.tool === "article_picker") {
@@ -281,6 +290,10 @@ async function handle(msg, session) {
     return {
       kind: "picker",
       userId,
+      ...(desk && {
+        writable: identity.scopes.includes("mcp:write"),
+        pending: pendingPreview(JSON.parse(localStorage.getItem(deskKey) || "null")?.pending),
+      }),
       ...profile,
       organizationSlug: org?.slug,
       books,
@@ -294,8 +307,17 @@ async function handle(msg, session) {
   if (msg.tool === "read_article") {
     const slug = required(args.organizationSlug, t("Workspace"));
     required(args.userId, t("Account"));
-    const resource = await readArticle(call, slug, required(args.documentId, t("Article")), "reader");
-    return { kind: "reader", article: articleLocation(resource, slug), markdown: resource.markdown };
+    const resource = await readArticle(
+      call,
+      slug,
+      required(args.documentId, t("Article")),
+      "reader",
+    );
+    return {
+      kind: "reader",
+      article: articleLocation(resource, slug),
+      markdown: resource.markdown,
+    };
   }
   if (msg.tool === "remember_article") {
     required(args.userId, t("Account"));
@@ -307,19 +329,19 @@ async function handle(msg, session) {
     localStorage.setItem(candidateKey, JSON.stringify(article));
     return { kind: "candidate", article, userId };
   }
-  if (!session)
-    throw new Error(t("Send a message in Cindy, then open Current article from the task header."));
+  if (!session && !desk)
+    throw new Error(t("Send a message in Cindy, then open MuseCanto from the task header."));
   const legacyKey = "musecanto.task." + session;
-  const key = "musecanto.binding." + JSON.stringify([userId, session]);
+  const key = desk ? deskKey : "musecanto.binding." + JSON.stringify([userId, session]);
   let state = JSON.parse(localStorage.getItem(key) || "null");
   if (!state) {
-    const legacy = JSON.parse(localStorage.getItem(legacyKey) || "null");
+    const legacy = !desk && JSON.parse(localStorage.getItem(legacyKey) || "null");
     state = legacy?.userId === userId ? legacy : { userId };
     localStorage.setItem(key, JSON.stringify(state));
     if (state === legacy) localStorage.removeItem(legacyKey);
   }
   const persist = () => localStorage.setItem(key, JSON.stringify(state));
-  const current = state.article;
+  const current = desk ? null : state.article;
   const space = args.organizationSlug;
   const checkCurrent = (id) => {
     if (!current || (id && id !== current.id) || (space && space !== current.organizationSlug))
@@ -354,7 +376,7 @@ async function handle(msg, session) {
     checkWritable();
     if (state.pending?.attempted && !state.pending.receipt)
       throw new Error(
-        t("A save is awaiting confirmation. Retry that operation from Current article first."),
+        t("A save is awaiting confirmation. Retry that operation from MuseCanto first."),
       );
     const id = crypto.randomUUID();
     state.pending = {
@@ -391,14 +413,7 @@ async function handle(msg, session) {
       return show("overview", {
         article: target,
         candidate: JSON.parse(localStorage.getItem(candidateKey) || "null"),
-        pending:
-          pending && !pending.receipt
-            ? {
-                proposalId: pending.id,
-                attempted: pending.attempted,
-                ...pending.preview,
-              }
-            : null,
+        pending: pendingPreview(pending),
       });
     }
     case "find_articles": {
@@ -444,6 +459,12 @@ async function handle(msg, session) {
       });
       return show("materials", {
         ...page,
+        target:
+          current?.organizationSlug === space &&
+          identity.scopes.includes("mcp:write") &&
+          (!state.pending || state.pending.receipt)
+            ? current
+            : null,
         organizationSlug: space,
         attached: args.attached,
         query: args.query,
@@ -467,7 +488,7 @@ async function handle(msg, session) {
           ).resource.name
         : t("Content inbox");
       return propose("create_document", input, {
-        label: t("Create and use article"),
+        label: desk ? t("Create article") : t("Create and use article"),
         organizationSlug: space,
         title: name,
         destination,
@@ -511,6 +532,8 @@ async function handle(msg, session) {
         destination: target?.name || t("My references"),
       };
       if (args.materialId) {
+        if (state.pending && !state.pending.receipt)
+          throw new Error(t("Save or dismiss the pending preview first."));
         if (!target) throw new Error(t("Select the article to attach the reference to."));
         const { resource } = await call("get_reference_material", {
           organizationSlug: space,
@@ -583,10 +606,12 @@ async function handle(msg, session) {
         }
         throw error;
       }
-      if (["create_document", "update_document"].includes(p.tool))
-        state.article = articleLocation(result.resource, p.input.organizationSlug);
+      const savedArticle = ["create_document", "update_document"].includes(p.tool)
+        ? articleLocation(result.resource, p.input.organizationSlug)
+        : current;
+      if (!desk && savedArticle) state.article = savedArticle;
       p.receipt = show("saved", {
-        article: state.article,
+        article: savedArticle,
         label: p.preview.label,
         destination: p.preview.destination,
         organizationSlug: p.input.organizationSlug,
@@ -606,6 +631,42 @@ const localeReady = cindy
   .request({ kind: "app-context" })
   .then((result) => setLocale(result.context?.uiLocale ?? result.context?.locale))
   .catch(() => {});
+
+// A mainView has no task context. Never accept a session, callId or arbitrary
+// backend operation from a page. Reuse the same authorization and save receipts.
+if (typeof BroadcastChannel !== "undefined") {
+  const desk = new BroadcastChannel("musecanto.desk");
+  const allowed = new Set([
+    "article_picker",
+    "read_article",
+    "remember_article",
+    "list_materials",
+    "propose_article",
+    "confirm_save",
+    "dismiss_preview",
+  ]);
+  const recent = new Set();
+  let queue = Promise.resolve();
+  desk.addEventListener("message", ({ data }) => {
+    if (data?.type !== "request" || typeof data.id !== "string") return;
+    const { id, tool, args } = data;
+    desk.postMessage({ id, type: "received" });
+    if (recent.has(id)) return;
+    recent.add(id);
+    if (recent.size > 100) recent.delete(recent.values().next().value);
+    queue = queue.then(async () => {
+      try {
+        await localeReady;
+        if (!allowed.has(tool)) throw new Error(t("Unknown MuseCanto operation."));
+        if (tool !== "article_picker") required(args.userId, t("Account"));
+        const result = await handle({ tool, args }, null, true);
+        desk.postMessage({ id, type: "result", result });
+      } catch (error) {
+        desk.postMessage({ id, type: "result", error: error.message || t("Operation failed") });
+      }
+    });
+  });
+}
 
 cindy.onHostMessage(async (msg) => {
   if (msg.type === "host-context-changed") {

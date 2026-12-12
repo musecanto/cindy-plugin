@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Added a full-page MuseCanto library in Cindy’s left navigation with a reading view, local stars, draft autosave, reviewed creation and searchable references.
+- Rebuilt task, composer, review and account interfaces with React and shadcn/ui. The composer opens a compact picker and tasks can attach existing references after review.
+- Targeted Cindy Desktop 0.1.174 while preserving plugin identity, existing connections, task data and OAuth scopes.
+
 ## 0.3.2
 
 - Added a read-only Cindy reader to selected and task-bound articles, including before the first task message.

@@ -5,18 +5,18 @@ const files = new Map([
   ["/settings", ["settings.html", "text/html"]],
   ["/picker", ["ui/page.html", "text/html"]],
   ["/article", ["ui/page.html", "text/html"]],
-  ["/ui/controls.css", ["ui/controls.css", "text/css"]],
-  ["/settings.css", ["settings.css", "text/css"]],
-  ["/ui/chooser.js", ["ui/chooser.js", "application/javascript"]],
+  ["/desk", ["desk.html", "text/html"]],
+  ["/theme.css", ["theme.css", "text/css"]],
+  ["/desk.js", ["desk.js", "application/javascript"]],
   ["/settings.js", ["settings.js", "application/javascript"]],
 ]);
 
 export async function openPlugin(
   browser,
-  { surface, locale = "en", theme = "light", width = 640, touch = false },
+  { surface, locale = "en", theme = "light", width = 640, height = 760, touch = false, stories },
 ) {
   const page = await browser.newPage({
-    viewport: { width, height: 760 },
+    viewport: { width, height },
     colorScheme: theme,
     hasTouch: touch,
   });
@@ -46,7 +46,12 @@ export async function openPlugin(
   };
   await page.addInitScript(
     (config) => {
-      window.demo = { ...config, calls: [], fail: false, markdown: "# A quiet morning\n\n<em>Original text</em>" };
+      window.demo = {
+        ...config,
+        calls: [],
+        fail: false,
+        markdown: "# A quiet morning\n\n<em>Original text</em>",
+      };
       const channel = new BroadcastChannel("musecanto.settings");
       channel.onmessage = ({ data }) => {
         if (data.type === "profile")
@@ -61,10 +66,33 @@ export async function openPlugin(
           });
       };
     },
-    { locale, theme, surface, organizations, books, article },
+    { locale, theme, surface, organizations, books, article, stories },
   );
+  if (surface === "desk") {
+    await page.addInitScript({ content: App.toString() + "; window.deskApi = new App()" });
+    await page.addInitScript(() => {
+      const desk = new BroadcastChannel("musecanto.desk");
+      desk.onmessage = async ({ data }) => {
+        const result = await window.deskApi.callServerTool({
+          name: data.tool,
+          arguments: data.args,
+        });
+        desk.postMessage({
+          type: "result",
+          id: data.id,
+          result: result.structuredContent,
+          error: result.content?.[0].text,
+        });
+      };
+    });
+  }
   await page.route("https://plugin.test/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/icon.png")
+      return route.fulfill({
+        contentType: "image/png",
+        body: await readFile(new URL("icon.png", base)),
+      });
     if (path === "/app-context") return route.fulfill({ json: { context: { uiLocale: locale } } });
     if (path === "/wake") return route.fulfill({ status: 204 });
     if (path === "/oauth")
@@ -124,7 +152,17 @@ class App {
             defaultSlug: "personal",
             books: d.books,
             bookId: args.bookId ?? "essays",
-            items: args.query ? [] : [article],
+            items: args.query
+              ? []
+              : d.stories?.map(([name, excerpt], i) => ({
+                  ...article,
+                  name,
+                  excerpt,
+                  id: "article-" + i,
+                  publishStatus: i % 3 === 2 ? "published" : "draft",
+                  updatedAt: new Date(2026, 10, 22 - i * 2).toISOString(),
+                })) || [article],
+            writable: true,
             offset: 0,
             nextOffset: null,
             query: args.query,
@@ -140,8 +178,31 @@ class App {
         return {
           structuredContent: {
             kind: "materials",
-            attached: true,
-            items: [{ title: "Walk along the canal", preview: "Field notes" }],
+            attached: args.attached,
+            organizationSlug: args.organizationSlug,
+            target: article,
+            items: [{ id: "note", title: "Walk along the canal", preview: "Field notes" }],
+          },
+        };
+      case "propose_material":
+        return {
+          structuredContent: {
+            kind: "proposal",
+            proposalId: "note-review",
+            label: "Attach existing reference",
+            destination: article.name,
+            title: "Walk along the canal",
+          },
+        };
+      case "propose_article":
+        return {
+          structuredContent: {
+            kind: "proposal",
+            proposalId: "draft-review",
+            label: "Create article",
+            organizationSlug: args.organizationSlug,
+            title: args.name,
+            text: args.markdown,
           },
         };
       case "confirm_save":

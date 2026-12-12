@@ -7,13 +7,14 @@ Find a MuseCanto article, collect references, and review edits in Cindy Desktop.
 ## Install
 
 1. Download the `musecanto.cindy` asset from the [latest release](https://github.com/musecanto/cindy-plugin/releases/latest).
-2. In Cindy Desktop **0.1.148 or later**, open the plugin manager, choose **Add plugin**, and import the local package. To update an existing installation, select the same local instance.
+2. In Cindy Desktop **0.1.174 or later**, open the plugin manager, choose **Add plugin**, and import the local package. To update an existing installation, select the same local instance.
 3. Open **Account and workspace**, choose read-only or writing access, and authorize MuseCanto in your browser. Select a default workspace if you belong to several.
 
 ## Use the plugin
 
-- **Find and read an article.** Open **Article picker** from the composer. Browse by library or search the entire workspace. After **Keep for a task**, choose **Read in Cindy** to see the read-only text in the same tab. The same button is available on a bound article.
-- **Use an article in a task.** In a task with at least one message, open **Current article** in the task header and choose **Use in this task**. You can also select an article directly from there.
+- **Browse from the left navigation.** Open **MuseCanto** to switch workspaces and libraries, view articles in a grid or list, and browse references. Press Ctrl/Cmd + K to search the workspace. Open a title to read formatted Markdown or inspect the source. Stars save article metadata and excerpts on this device per account and workspace. Opening an article checks access again.
+- **Start a draft.** The writing desk autosaves one local draft per account and workspace. Choose a library, review the preview and confirm creation with writing access. The new article stays independent of your tasks.
+- **Use an article in a task.** Choose **Keep for a task** in the desk or the **MuseCanto** composer popover. In a task with at least one message, open **MuseCanto** in the task header and choose **Use in this task**. You can also select an article directly from there. Open **View attached references** to preview and attach an existing reference.
 - **Edit a draft.** Ask Cindy to shorten a paragraph or revise a section. Inspect the diff and choose **Apply changes**. If the original changed in MuseCanto, read the latest revision before submitting again. For formatting that Markdown cannot preserve, save a new draft.
 - **Save a reference.** Give Cindy an excerpt or link, check the destination in the preview, and confirm. After an interrupted save, retry from the same preview to recover its result.
 

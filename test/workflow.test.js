@@ -4,6 +4,64 @@ import { fixture } from "./fixture.js";
 
 const draft = { organizationSlug: "team", name: "Draft", markdown: "New body" };
 describe("Cindy article workflow", () => {
+  it("only offers attachment in the bound workspace and preserves a pending review", async () => {
+    const f = fixture();
+    const target = { organizationSlug: "team", documentId: "doc", userId: "author" };
+    await f.call("bind_article", target);
+    const list = async (organizationSlug) =>
+      (await f.call("list_materials", { organizationSlug })).structuredContent;
+    assert.equal((await list("personal")).target, null);
+    assert.equal((await list("team")).target.id, "doc");
+    const args = { organizationSlug: "team", documentId: "doc", materialId: "note" };
+    const first = (await f.call("propose_material", args)).structuredContent;
+    assert.equal((await list("team")).target, null);
+    assert.ok((await f.call("propose_material", args)).isError);
+    assert.equal(f.writes.length, 0);
+    await f.call("confirm_save", { proposalId: first.proposalId });
+    assert.equal(f.writes[0].tool, "attach_reference_material");
+  });
+  it("isolates desk previews and retries from task bindings and other accounts", async () => {
+    const f = fixture();
+    const user = { userId: "author", organizationSlug: "team" };
+    const task = (await f.call("propose_article", draft)).structuredContent;
+    const desk = await f.desk("propose_article", { ...user, ...draft, bookId: "inbox" });
+    assert.equal(desk.result.destination, "Inbox");
+    assert.equal(f.writes.length, 0);
+    const confirm = { userId: user.userId, proposalId: desk.result.proposalId };
+    assert.ok((await f.call("confirm_save", confirm)).isError);
+    f.options.userId = "other";
+    assert.ok((await f.desk("confirm_save", confirm)).error);
+    assert.equal((await f.desk("article_picker")).result.pending, null);
+    f.options.userId = "author";
+    f.options.dropReply = true;
+    assert.ok((await f.desk("confirm_save", confirm)).error);
+    f.boot();
+    assert.equal((await f.desk("article_picker")).result.pending.attempted, true);
+    assert.equal((await f.desk("confirm_save", confirm)).result.kind, "saved");
+    assert.equal((await f.desk("confirm_save", confirm)).result.kind, "saved");
+    assert.deepEqual(
+      f.writes.map((w) => w.input.idempotencyKey),
+      [confirm.proposalId, confirm.proposalId],
+    );
+    const overview = (await f.call("task_overview")).structuredContent;
+    assert.equal(overview.pending.proposalId, task.proposalId);
+    assert.equal(overview.article, undefined);
+  });
+  it("allows desk reads and handoff without giving it task or read-only write access", async () => {
+    const f = fixture();
+    f.options.write = false;
+    const target = { userId: "author", organizationSlug: "team", documentId: "doc" };
+    assert.equal((await f.desk("article_picker")).result.writable, false);
+    assert.equal((await f.desk("read_article", target)).result.markdown, "Old text");
+    assert.equal((await f.desk("list_materials", target)).result.items[0].id, "note");
+    assert.ok(
+      (await f.desk("bind_article", { ...target, session_context: { session_id: "first" } })).error,
+    );
+    assert.ok((await f.desk("propose_article", { ...target, ...draft })).error);
+    await f.desk("remember_article", target);
+    assert.equal((await f.call("task_overview")).structuredContent.candidate.id, "doc");
+    assert.equal(f.writes.length, 0);
+  });
   it("opens the picker before a task exists and binds only after confirmation in a specific task", async () => {
     const f = fixture();
     assert.partialDeepStrictEqual((await f.call("article_picker", {}, "")).structuredContent, {
@@ -60,7 +118,10 @@ describe("Cindy article workflow", () => {
     assert.deepEqual([...f.storage], before);
     assert.equal(f.writes.length, 0);
     f.options.changedDuringRead = true;
-    assert.match((await f.call("read_article", target, "")).content[0].text, /changed while it was being read/);
+    assert.match(
+      (await f.call("read_article", target, "")).content[0].text,
+      /changed while it was being read/,
+    );
     f.options.changedDuringRead = false;
     f.options.body = "x".repeat(100001);
     assert.match((await f.call("read_article", target, "")).content[0].text, /too long to preview/);

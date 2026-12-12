@@ -1,11 +1,19 @@
 {
   "schemaVersion": 3,
-  "minCindyVersion": "0.1.148",
+  "minCindyVersion": "0.1.174",
   "id": "musecanto",
   "name": "MuseCanto",
   "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
   "whenToUse": "Use when someone wants to find a MuseCanto article, start a draft, collect references, or save reviewed changes.",
-  "version": "0.3.2",
+  "version": "0.4.0",
+  "releaseNotes": "Open MuseCanto from the left navigation to read, star, draft and browse references. Quickly choose articles from the composer and review changes in the redesigned task view.",
+  "mainView": {
+    "title": "MuseCanto",
+    "icon": "folder",
+    "navIcon": "quill.svg",
+    "html": "desk.html",
+    "open": "page"
+  },
   "entry": "main.js",
   "command": "musecanto",
   "launch": "on-demand",
@@ -537,13 +545,13 @@
       "views": [
         {
           "id": "picker",
-          "title": "Article picker",
+          "title": "MuseCanto",
           "resourceUri": "ui://musecanto/article",
           "scope": "global"
         },
         {
           "id": "article",
-          "title": "Current article",
+          "title": "MuseCanto",
           "resourceUri": "ui://musecanto/article",
           "scope": "task"
         }
@@ -551,13 +559,14 @@
       "contributions": [
         {
           "id": "browse",
-          "title": "Article picker",
+          "title": "MuseCanto",
+          "presentation": "popover",
           "position": "composer.toolbar",
           "view": "picker"
         },
         {
           "id": "current",
-          "title": "Current article",
+          "title": "MuseCanto",
           "position": "session.header",
           "view": "article"
         }

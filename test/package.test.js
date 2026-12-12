@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { fixture } from "./fixture.js";
 
@@ -12,6 +12,11 @@ test("the installed package contains every declared entry, view, locale and guid
   const paths = [
     manifest.entry,
     manifest.settingsHtml,
+    manifest.mainView.html,
+    manifest.mainView.navIcon,
+    "theme.css",
+    "desk.js",
+    "settings.js",
     manifest.icon,
     ...Object.values(manifest.locales),
     ...Object.values(manifest.readme),
@@ -60,7 +65,10 @@ test("all interface strings have a Simplified Chinese translation with the same 
   const translated = JSON.parse(
     readFileSync(new URL("../i18n/zh-CN.json", import.meta.url), "utf8"),
   );
-  for (const file of ["main.js", "settings.js", "settings.html", "ui/page.html"]) {
+  const views = readdirSync(new URL("../plugin/ui/", import.meta.url)).filter((name) =>
+    /\.jsx?$/.test(name),
+  );
+  for (const file of ["main.js", ...views.map((name) => "ui/" + name)]) {
     const source = readFileSync(new URL("../plugin/" + file, import.meta.url), "utf8");
     for (const match of source.matchAll(/(?:\bt\(\s*|data-i18n(?:-aria)?=)"([^"\n]+)"/g)) {
       assert.ok(translated[match[1]], file + ": " + match[1]);

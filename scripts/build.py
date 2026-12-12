@@ -2,6 +2,7 @@
 import hashlib
 import json
 import shutil
+import subprocess
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -21,25 +22,19 @@ def build():
     if STAGE.exists():
         shutil.rmtree(STAGE)
     STAGE.mkdir(parents=True)
-    for name in ["ghost.json", "main.js", "settings.js", "settings.html", "settings.css",
-                 "icon.png", "ui/page.html", "ui/controls.css", "ui/chooser.js", *manifest["locales"].values()]:
+    for name in ["ghost.json", "main.js", "icon.png", "quill.svg", *manifest["locales"].values()]:
         source, target = SOURCE / name, STAGE / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        if name in {"main.js", "settings.js", "ui/page.html"}:
+        if name == "main.js":
             text = source.read_text(encoding="utf-8")
             if text.count("/* @include-i18n */") != 1:
                 raise ValueError(f"Missing translation insertion point in {name}")
-            if name == "ui/page.html":
-                for asset in ["controls.css", "article.css", "chooser.js"]:
-                    marker = f"/* @include-{asset} */"
-                    if text.count(marker) != 1:
-                        raise ValueError(f"Missing {asset} insertion point in {name}")
-                    text = text.replace(marker, (SOURCE / "ui" / asset).read_text(encoding="utf-8"))
             target.write_text(text.replace("/* @include-i18n */", runtime), encoding="utf-8", newline="\n")
         elif name == manifest["icon"]:
             shutil.copyfile(source, target)
         else:
             target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+    subprocess.run(["node", "scripts/views.mjs"], cwd=ROOT, check=True)
     for name in ["README.md", "README.zh-CN.md", "LICENSE"]:
         (STAGE / name).write_text((ROOT / name).read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
     artifact = DIST / (manifest["id"] + "-" + manifest["version"] + ".cindy")

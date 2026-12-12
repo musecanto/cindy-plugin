@@ -9,6 +9,22 @@ const runtime = readFileSync(new URL("../dist/plugin/main.js", import.meta.url),
 export function fixture() {
   const storage = new Map();
   const writes = [];
+  const channels = new Map();
+  const callbacks = new Map();
+  class Channel {
+    constructor(name) {
+      this.name = name;
+    }
+    addEventListener(_, fn) {
+      channels.set(this.name, fn);
+    }
+    postMessage(data) {
+      if (data.type === "result") {
+        callbacks.get(data.id)(structuredClone(data));
+        callbacks.delete(data.id);
+      }
+    }
+  }
   const options = {
     userId: "author",
     write: true,
@@ -46,6 +62,12 @@ export function fixture() {
         };
       case "list_books":
         return { items: [{ id: "inbox", name: "Inbox" }], nextOffset: null };
+      case "get_book":
+        return { resource: { id: "inbox", name: "Inbox" } };
+      case "list_reference_materials":
+        return { items: [{ id: "note", title: "Field notes" }], nextOffset: null };
+      case "get_reference_material":
+        return { resource: { id: "note", title: "Field notes", text: "Excerpt" } };
       case "list_documents":
       case "search_documents":
         return { items: [article], nextOffset: null };
@@ -65,6 +87,7 @@ export function fixture() {
       case "create_document":
       case "update_document":
       case "create_reference_material":
+      case "attach_reference_material":
         writes.push({ tool: name, input });
         return {
           resource:
@@ -104,6 +127,7 @@ export function fixture() {
   }
   function boot() {
     runInNewContext(runtime, {
+      BroadcastChannel: Channel,
       URL,
       crypto: { randomUUID },
       localStorage: {
@@ -138,6 +162,12 @@ export function fixture() {
     writes,
     options,
     boot,
+    desk: (tool, args = {}) =>
+      new Promise((resolve) => {
+        const id = randomUUID();
+        callbacks.set(id, resolve);
+        channels.get("musecanto.desk")({ data: { type: "request", id, tool, args } });
+      }),
     call: async (tool, args = {}, session = "first") => {
       await receive({
         type: "tool-call",
