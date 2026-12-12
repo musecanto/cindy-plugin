@@ -13,7 +13,18 @@ const files = new Map([
 
 export async function openPlugin(
   browser,
-  { surface, locale = "en", theme = "light", width = 640, height = 760, touch = false, stories },
+  {
+    surface,
+    locale = "en",
+    theme = "light",
+    width = 640,
+    height = 760,
+    touch = false,
+    stories,
+    libraries,
+    maxHeight,
+    pending,
+  },
 ) {
   const page = await browser.newPage({
     viewport: { width, height },
@@ -26,7 +37,7 @@ export async function openPlugin(
     { slug: "personal", isPersonal: true, name: zh ? "个人工作区" : "Personal workspace" },
     { slug: "editorial-studio", name: zh ? "编辑部" : "Editorial studio" },
   ];
-  const books = [
+  const books = libraries ?? [
     { id: "essays", name: zh ? "随笔集" : "Essays" },
     { id: "notes", name: zh ? "田野笔记" : "Field notes" },
   ];
@@ -66,7 +77,7 @@ export async function openPlugin(
           });
       };
     },
-    { locale, theme, surface, organizations, books, article, stories },
+    { locale, theme, surface, organizations, books, article, stories, maxHeight, pending },
   );
   if (surface === "desk") {
     await page.addInitScript({ content: App.toString() + "; window.deskApi = new App()" });
@@ -127,7 +138,12 @@ class App {
   async connect() {}
   getHostContext() {
     const { theme, locale, surface } = window.demo;
-    return { theme, locale, cindy: { source: { viewId: surface } } };
+    return {
+      theme,
+      locale,
+      containerDimensions: { maxHeight: window.demo.maxHeight },
+      cindy: { source: { viewId: surface } },
+    };
   }
   async updateModelContext() {}
   async openLink({ url }) {
@@ -136,6 +152,10 @@ class App {
   async callServerTool({ name, arguments: args }) {
     const d = window.demo;
     d.calls.push({ name, args });
+    if (d.pending)
+      await new Promise((resolve) => {
+        d.resume = resolve;
+      });
     if (d.fail) {
       d.fail = false;
       return { isError: true, content: [{ text: "Temporary connection error" }] };
@@ -174,6 +194,15 @@ class App {
         return { structuredContent: { kind: "reader", article, markdown: d.markdown } };
       case "task_overview":
         return { structuredContent: { kind: "overview", article, userId: "author" } };
+      case "read_epub": {
+        const raw = atob(d.epub);
+        const part = raw.slice(args.offset, args.offset + 512);
+        return {
+          structuredContent: {
+            chunks: [{ data: btoa(part), offset: args.offset, size: raw.length }],
+          },
+        };
+      }
       case "list_materials":
         return {
           structuredContent: {
@@ -181,10 +210,23 @@ class App {
             attached: args.attached,
             organizationSlug: args.organizationSlug,
             target: article,
-            items: [{ id: "note", title: "Walk along the canal", preview: "Field notes" }],
+            items: d.epub
+              ? [{ id: "epub", kind: "epub", epubName: "example.epub" }]
+              : [{ id: "note", title: "Walk along the canal", preview: "Field notes" }],
           },
         };
       case "propose_material":
+        if (args.text)
+          return {
+            structuredContent: {
+              excerpt: true,
+              label: "Save reference",
+              text: args.text,
+              organizationSlug: args.organizationSlug,
+              title: args.title,
+              proposalId: "clip",
+            },
+          };
         return {
           structuredContent: {
             kind: "proposal",

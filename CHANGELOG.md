@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+- Added an offline EPUB shelf with covers, chapter navigation, local text search, reader settings, bookmarks and reading progress. Import files locally or download private EPUB references from compatible MuseCanto servers.
+- Added a feather to the composer label and refreshed account and workspace settings.
+
+## 0.4.1
+
+- Show library emoji from MuseCanto with a book fallback for older servers and libraries without icons.
+- Keep reading controls and progress visible in long articles. Restore the picker position when returning from an article.
+- Shortened the composer popover, simplified loading placeholders and softened keyboard focus styles.
+
 ## 0.4.0
 
 - Added a full-page MuseCanto library in Cindy’s left navigation with a reading view, local stars, draft autosave, reviewed creation and searchable references.

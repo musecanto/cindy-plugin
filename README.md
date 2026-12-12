@@ -20,6 +20,12 @@ Find a MuseCanto article, collect references, and review edits in Cindy Desktop.
 
 Cindy holds the OAuth credentials. The plugin sends authorized requests to the MuseCanto MCP service. Account preferences, article selections, and pending previews are stored on the device. Disconnect an account in plugin settings or revoke the grant in MuseCanto’s AI connection settings.
 
+## Read EPUBs
+
+Open **Local bookshelf** from the desk, even without an account. Drop or choose a DRM-free, reflowable EPUB 2 or 3 file up to 50 MiB. Search chapter titles and book text, set the type and theme, or bookmark a passage. Arrow keys navigate sections and Escape returns to the shelf. The reader uses local text, links and supported raster images and discards external resources and scripts.
+
+Books, bookmarks and progress stay in this plugin's device storage across account changes. Removing a local copy also clears its bookmarks and progress. Local imports do not upload the book. With writing access, select text to review and confirm an excerpt for the active workspace. On compatible MuseCanto servers, upload full EPUBs in the web materials library and choose **Download to local bookshelf** in Cindy.
+
 ## Development
 
 Use Node.js 22.13+ and Python 3.10+ from a clean checkout.

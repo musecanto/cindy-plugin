@@ -1,6 +1,16 @@
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { Building2, ChevronDown, KeyRound, PenLine, RefreshCw, UserPlus } from "lucide-react";
+import {
+  Building2,
+  ChevronDown,
+  KeyRound,
+  ShieldCheck,
+  Unplug,
+  UsersRound,
+  PenLine,
+  RefreshCw,
+  UserPlus,
+} from "lucide-react";
 import { Button } from "./components/button";
 import { Notice, Choice, IconButton, Receipt, useRequest } from "./common";
 import { askRuntime, hostLocale } from "./bridge";
@@ -73,7 +83,10 @@ function Settings() {
   return (
     <main className="settings compact" aria-busy={op.busy}>
       <header className="compact-head">
-        <h1>{t("Account and workspace")}</h1>
+        <h1>
+          <UsersRound />
+          {t("Account and workspace")}
+        </h1>
         <IconButton label={t("Refresh")} disabled={op.busy} onClick={() => refresh()}>
           <RefreshCw />
         </IconButton>
@@ -83,136 +96,144 @@ function Settings() {
         initial={!accounts}
         error={op.error && { ...op.error, retry: () => refresh() }}
       />
-      {accounts?.map((a) => {
-        const active = a.isDefault && profile;
-        const name =
-          active?.user?.name ||
-          (a.label !== "null" && a.label?.trim()) ||
-          localStorage.getItem("musecanto.account-name." + a.id) ||
-          (a.isDefault
-            ? t("MuseCanto account")
-            : t("MuseCanto account · {id}", { id: a.id.slice(-6) }));
-        return (
-          <section key={a.id} className="sheet account">
-            <div className="avatar">{Array.from(name)[0]?.toUpperCase()}</div>
-            <div>
-              <strong>{name}</strong>
-              <small>
-                {a.isDefault ? t("Default account") : t("Other account")} ·{" "}
-                {active
-                  ? profile.scopes.includes("mcp:write")
-                    ? t("Writing access")
-                    : t("Read-only access")
-                  : a.status === "expired"
-                    ? t("Authorization expired")
-                    : t("Connected")}
-              </small>
-            </div>
-            <div className="actions">
-              {!a.isDefault && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={op.busy}
-                  onClick={() => refresh(() => setDefault(a.id))}
-                >
-                  {t("Set as default")}
-                </Button>
-              )}
-              {removing === a.id ? (
-                <>
+      <div className="account-group">
+        {accounts?.map((a) => {
+          const active = a.isDefault && profile;
+          const name =
+            active?.user?.name ||
+            (a.label !== "null" && a.label?.trim()) ||
+            localStorage.getItem("musecanto.account-name." + a.id) ||
+            (a.isDefault
+              ? t("MuseCanto account")
+              : t("MuseCanto account · {id}", { id: a.id.slice(-6) }));
+          return (
+            <section key={a.id} className="account">
+              <div className="avatar" data-connected={a.status === "connected"}>
+                {Array.from(name)[0]?.toUpperCase()}
+              </div>
+              <div className="account-info">
+                <strong>{name}</strong>
+                {a.isDefault && <span>{t("Default account")}</span>}
+                <small>
+                  <ShieldCheck size={14} />
+                  {active
+                    ? profile.scopes.includes("mcp:write")
+                      ? t("Writing access")
+                      : t("Read-only access")
+                    : a.status === "expired"
+                      ? t("Authorization expired")
+                      : t("Connected")}
+                </small>
+              </div>
+              <div className="actions">
+                {!a.isDefault && (
                   <Button
-                    variant="destructive"
+                    variant="outline"
                     size="sm"
                     disabled={op.busy}
-                    onClick={() =>
-                      refresh(async () => {
-                        await change("accounts/" + encodeURIComponent(a.id), "DELETE");
-                        localStorage.removeItem("musecanto.account-name." + a.id);
-                      })
-                    }
+                    onClick={() => refresh(() => setDefault(a.id))}
                   >
-                    {t("Confirm disconnect on this device")}
+                    {t("Set as default")}
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setRemoving(null)}>
-                    {t("Cancel")}
+                )}
+                {removing === a.id ? (
+                  <>
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={op.busy}
+                      onClick={() =>
+                        refresh(async () => {
+                          await change("accounts/" + encodeURIComponent(a.id), "DELETE");
+                          localStorage.removeItem("musecanto.account-name." + a.id);
+                        })
+                      }
+                    >
+                      {t("Confirm disconnect on this device")}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setRemoving(null)}>
+                      {t("Cancel")}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={op.busy}
+                    onClick={() => setRemoving(a.id)}
+                  >
+                    <Unplug />
+                    {t("Disconnect")}
                   </Button>
-                </>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={op.busy}
-                  onClick={() => setRemoving(a.id)}
-                >
-                  {t("Disconnect")}
-                </Button>
+                )}
+              </div>
+            </section>
+          );
+        })}
+        {accounts?.length === 0 && <p>{t("No accounts connected")}</p>}
+        {profile &&
+          (orgs.length ? (
+            <div className="preference">
+              <label htmlFor="default-workspace">{t("Default workspace")}</label>
+              <Choice
+                id="default-workspace"
+                label={t("Default workspace")}
+                value={selected || autoKey}
+                choose={choose}
+                disabled={op.busy}
+                icon={Building2}
+                options={[
+                  {
+                    value: autoKey,
+                    label: automatic
+                      ? t("Automatic · {workspace}", { workspace: automatic.name })
+                      : t("Automatic"),
+                    detail: t("Use your personal or only readable workspace."),
+                  },
+                  ...orgs.map((o) => ({ value: o.slug, label: o.name, detail: o.slug })),
+                ]}
+              />
+              {saved && (
+                <Receipt>
+                  {t("Saved. This workspace will be used next time you choose an article.")}
+                </Receipt>
               )}
             </div>
-          </section>
-        );
-      })}
-      {accounts?.length === 0 && <p>{t("No accounts connected")}</p>}
-      {profile &&
-        (orgs.length ? (
-          <div className="preference">
-            <label htmlFor="default-workspace">{t("Default workspace")}</label>
-            <Choice
-              id="default-workspace"
-              label={t("Default workspace")}
-              value={selected || autoKey}
-              choose={choose}
-              disabled={op.busy}
-              icon={Building2}
-              options={[
-                {
-                  value: autoKey,
-                  label: automatic
-                    ? t("Automatic · {workspace}", { workspace: automatic.name })
-                    : t("Automatic"),
-                  detail: t("Use your personal or only readable workspace."),
-                },
-                ...orgs.map((o) => ({ value: o.slug, label: o.name, detail: o.slug })),
-              ]}
-            />
-            {saved && (
-              <Receipt>
-                {t("Saved. This workspace will be used next time you choose an article.")}
-              </Receipt>
-            )}
-          </div>
-        ) : (
-          <p>{t("This account has no readable workspaces.")}</p>
-        ))}
-      <Button
-        variant="ghost"
-        className="connect"
-        aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}
-      >
-        <UserPlus />
-        {t("Connect a MuseCanto account")}
-        <ChevronDown />
-      </Button>
-      {expanded && (
-        <>
-          <p className="hint">
-            {t(
-              "Read-only access lets you browse. Writing access also lets you save changes and references after review.",
-            )}
-          </p>
-          <div className="actions">
-            <Button id="read" variant="outline" disabled={op.busy} onClick={() => connect(false)}>
-              <KeyRound />
-              {t("Connect read-only")}
-            </Button>
-            <Button id="write" disabled={op.busy} onClick={() => connect(true)}>
-              <PenLine />
-              {t("Connect with writing access")}
-            </Button>
-          </div>
-        </>
-      )}
+          ) : (
+            <p>{t("This account has no readable workspaces.")}</p>
+          ))}
+      </div>
+      <div className="account-more">
+        <Button
+          variant="ghost"
+          className="connect"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <UserPlus />
+          {accounts?.length ? t("Add another account") : t("Connect a MuseCanto account")}
+          <ChevronDown />
+        </Button>
+        {expanded && (
+          <>
+            <p className="hint">
+              {t(
+                "Read-only access lets you browse. Writing access also lets you save changes and references after review.",
+              )}
+            </p>
+            <div className="actions">
+              <Button id="read" variant="outline" disabled={op.busy} onClick={() => connect(false)}>
+                <KeyRound />
+                {t("Connect read-only")}
+              </Button>
+              <Button id="write" disabled={op.busy} onClick={() => connect(true)}>
+                <PenLine />
+                {t("Connect with writing access")}
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
     </main>
   );
 }

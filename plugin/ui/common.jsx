@@ -8,7 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Inbox,
-  LoaderCircle,
+  Feather,
   Search,
   X,
 } from "lucide-react";
@@ -60,11 +60,14 @@ export function Notice({ busy, error, clear, initial }) {
   if (!busy) return null;
   if (initial)
     return (
-      <div role="status" className="loading">
-        <LoaderCircle size={18} className="animate-spin" />
-        {t("Loading…")}
-        <Skeleton className="h-28 w-full" />
-        <Skeleton className="h-12 w-3/4" />
+      <div role="status" className="loading" aria-label={t("Loading…")}>
+        <span className="loading-mark">
+          <Feather size={19} />
+        </span>
+        <div className="loading-lines" aria-hidden="true">
+          <Skeleton />
+          <Skeleton />
+        </div>
       </div>
     );
   return <div className="progress" role="status" aria-label={t("Loading…")} />;
@@ -102,24 +105,53 @@ export function IconButton({ label, children, ...props }) {
 }
 export function Back({ onClick, label = t("Back") }) {
   return (
-    <Button variant="ghost" size="sm" onClick={onClick}>
+    <Button variant="ghost" size="sm" onClick={onClick} aria-label={label} title={label}>
       <ArrowLeft />
-      {label}
+      <span>{label}</span>
     </Button>
   );
 }
-export function Choice({ id, label, icon: Icon, value, options, placeholder, choose, disabled }) {
+const graphemes = new Intl.Segmenter();
+export function LibraryIcon({ emoji }) {
+  const glyph = typeof emoji === "string" ? emoji.trim() : "";
+  // Only render a single pictograph, including flags and joined emoji.
+  if (
+    glyph &&
+    glyph.length <= 100 &&
+    /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(glyph) &&
+    [...graphemes.segment(glyph)].length === 1
+  ) {
+    return (
+      <span aria-hidden="true" className="library-emoji">
+        {glyph}
+      </span>
+    );
+  }
+  return <BookOpen size={15} aria-hidden="true" />;
+}
+export function Choice({
+  id,
+  label,
+  icon: Icon,
+  value,
+  options,
+  placeholder,
+  choose,
+  disabled,
+  itemIcon: ItemIcon,
+}) {
+  const selected = options.find((o) => o.value === value);
   return (
     <Select value={value || ""} onValueChange={choose} disabled={disabled}>
       <SelectTrigger id={id} aria-label={label} className="choice">
         {Icon && <Icon />}
-        <SelectValue placeholder={placeholder || label}>
-          {options.find((o) => o.value === value)?.label}
-        </SelectValue>
+        {ItemIcon && <ItemIcon emoji={selected?.emoji} />}
+        <SelectValue placeholder={placeholder || label}>{selected?.label}</SelectValue>
       </SelectTrigger>
       <SelectContent position="popper" align="start" collisionPadding={8}>
         {options.map((o) => (
           <SelectItem key={o.value} value={o.value} textValue={o.label}>
+            {ItemIcon && <ItemIcon emoji={o.emoji} />}
             <span className="choice-text">
               {o.label}
               {o.detail && <small>{o.detail}</small>}
@@ -153,12 +185,12 @@ export function Library({ data, choose, disabled }) {
   return (
     <Choice
       id="picker-library"
-      icon={BookOpen}
+      itemIcon={LibraryIcon}
       label={t("Library")}
       value={data.bookId}
       choose={choose}
       disabled={disabled}
-      options={data.books.map((b) => ({ value: b.id, label: b.name }))}
+      options={data.books.map((b) => ({ value: b.id, label: b.name, emoji: b.emoji }))}
     />
   );
 }

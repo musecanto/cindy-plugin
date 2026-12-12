@@ -4,6 +4,31 @@ import { fixture } from "./fixture.js";
 
 const draft = { organizationSlug: "team", name: "Draft", markdown: "New body" };
 describe("Cindy article workflow", () => {
+  it("reads private EPUB batches and keeps excerpt reviews independent of article drafts", async () => {
+    const f = fixture();
+    const base = { userId: "author", organizationSlug: "team" };
+    const request = { ...base, materialId: "epub", offset: 0 };
+    const read = await f.desk("read_epub", request);
+    assert.equal(
+      read.result.chunks.map((chunk) => Buffer.from(chunk.data, "base64").toString()).join(""),
+      "example",
+    );
+    assert.ok((await f.desk("read_epub", { ...request, userId: "other" })).error);
+    const pending = await f.desk("propose_material", {
+      ...base,
+      text: "Short excerpt",
+      title: "Title · Chapter",
+    });
+    assert.ok(pending.result.excerpt);
+    assert.ok((await f.desk("propose_article", { ...base, ...draft, bookId: "inbox" })).error);
+    assert.equal(f.writes.length, 0);
+    await f.desk("confirm_save", { ...base, proposalId: pending.result.proposalId });
+    assert.equal(f.writes[0].tool, "create_reference_material");
+    assert.equal(f.writes[0].input.material.text, "Short excerpt");
+    assert.equal(f.writes[0].input.documentId, undefined);
+    f.options.write = false;
+    assert.ok((await f.desk("propose_material", { ...base, text: "Another" })).error);
+  });
   it("only offers attachment in the bound workspace and preserves a pending review", async () => {
     const f = fixture();
     const target = { organizationSlug: "team", documentId: "doc", userId: "author" };

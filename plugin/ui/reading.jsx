@@ -4,7 +4,7 @@ import remarkGfm from "remark-gfm";
 import { ArrowUpRight, Check, CodeXml, BookOpen, FileText, BookmarkPlus } from "lucide-react";
 import { Button } from "./components/button";
 import { Badge } from "./components/badge";
-import { details, Empty, IconButton } from "./common";
+import { Back, Empty, IconButton, LibraryIcon } from "./common";
 import { t } from "../../i18n/runtime.js";
 
 export function External({ article, open }) {
@@ -17,17 +17,25 @@ export function External({ article, open }) {
   if (url.origin !== "https://musecanto.com" || url.username || url.password) return null;
   const label = (
     <>
-      {t("Open in MuseCanto")}
+      <span>{t("Open in MuseCanto")}</span>
       <ArrowUpRight />
     </>
   );
   return open ? (
-    <Button variant="outline" size="sm" onClick={() => open(url.href)}>
+    <Button
+      variant="outline"
+      size="sm"
+      aria-label={t("Open in MuseCanto")}
+      title={t("Open in MuseCanto")}
+      onClick={() => open(url.href)}
+    >
       {label}
     </Button>
   ) : (
     <Button variant="outline" size="sm" asChild>
-      <a href={url.href}>{label}</a>
+      <a href={url.href} aria-label={t("Open in MuseCanto")} title={t("Open in MuseCanto")}>
+        {label}
+      </a>
     </Button>
   );
 }
@@ -49,30 +57,52 @@ export function Manuscript({ text, raw }) {
     </div>
   );
 }
-export function Reader({ data, open, keep, busy }) {
+export function Reader({ data, open, keep, busy, back, workspace, library }) {
   const [raw, setRaw] = useState(false);
+  const { article } = data;
+  const revision = article.version != null && t("Revision {version}", { version: article.version });
   return (
     <article className="reader paper">
-      <div className="line">
+      <header className="reading-bar">
+        <nav id="nav">
+          <Back onClick={back} label={open ? t("Back to article details") : t("Back")} />
+        </nav>
+        <strong className="reading-title truncate" aria-hidden="true" title={article.name}>
+          {article.name}
+        </strong>
+        <div className="line">
+          <IconButton
+            label={raw ? t("Reading view") : t("Markdown source")}
+            aria-pressed={raw}
+            onClick={() => setRaw(!raw)}
+          >
+            {raw ? <BookOpen /> : <CodeXml />}
+          </IconButton>
+        </div>
+        <div className="actions">
+          <External article={article} open={open} />
+          {keep && (
+            <Button
+              disabled={busy}
+              size="sm"
+              onClick={keep}
+              aria-label={t("Keep for a task")}
+              title={t("Keep for a task")}
+            >
+              <BookmarkPlus />
+              <span>{t("Keep for a task")}</span>
+            </Button>
+          )}
+        </div>
+      </header>
+      <div className="reading-meta">
         <Badge variant="secondary">{t("Read only")}</Badge>
-        <small>{details(data.article)}</small>
-        <IconButton
-          label={raw ? t("Reading view") : t("Markdown source")}
-          onClick={() => setRaw(!raw)}
-        >
-          {raw ? <BookOpen /> : <CodeXml />}
-        </IconButton>
+        {library && <LibraryIcon emoji={library.emoji} />}
+        <small>
+          {[workspace, library?.name || article.book, revision].filter(Boolean).join("  ·  ")}
+        </small>
       </div>
-      <h1>{data.article.name}</h1>
-      <div className="actions">
-        <External article={data.article} open={open} />
-        {keep && (
-          <Button disabled={busy} size="sm" onClick={keep}>
-            <BookmarkPlus />
-            {t("Keep for a task")}
-          </Button>
-        )}
-      </div>
+      <h1>{article.name}</h1>
       <Manuscript text={data.markdown} raw={raw} />
     </article>
   );
@@ -123,16 +153,33 @@ export function Proposal({ proposal: p, decide, busy }) {
     </section>
   );
 }
-export function Materials({ items, attach, busy }) {
+export function Materials({ items, attach, busy, download }) {
   if (!items.length) return <Empty>{t("No references yet.")}</Empty>;
   return (
     <div className="materials">
       {items.map((m, i) => (
         <section key={m.id || i} className="material sheet">
-          <FileText size={17} />
-          <h3>{m.title || m.sourceUrl || m.kind}</h3>
+          {m.kind === "epub" ? (
+            <div className="book-kicker">
+              <BookOpen size={17} /> EPUB
+            </div>
+          ) : (
+            <FileText size={17} />
+          )}
+          <h3>{m.title || m.epubName || m.sourceUrl || m.kind}</h3>
           <p>{m.preview || m.text}</p>
           {m.sourceUrl && m.title && <small>{m.sourceUrl}</small>}
+          {download && m.kind === "epub" && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-3"
+              disabled={busy}
+              onClick={() => download(m)}
+            >
+              {t("Download to local bookshelf")}
+            </Button>
+          )}
           {attach && (
             <Button
               size="sm"

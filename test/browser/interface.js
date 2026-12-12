@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
+import { zipSync, strToU8 } from "fflate";
 import { openPlugin } from "./host.js";
 
 let browser;
@@ -13,6 +14,230 @@ after(async () => {
 
 async function fits(page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+
+function epubFixture() {
+  const text = "<p>Along the river the pine trees shook.</p>".repeat(90);
+  const files = {
+    mimetype: "application/epub+zip",
+    "META-INF/container.xml":
+      '<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>',
+    "OPS/book.opf":
+      '<package><metadata><title>Summer on the lake · A long title for narrow windows</title><creator>Writer</creator></metadata><manifest><item id="toc" properties="nav" href="nav.xhtml"/><item id="a" href="pages/a.xhtml"/><item id="b" href="pages/b.xhtml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>',
+    "OPS/nav.xhtml":
+      '<html><body><nav role="doc-toc"><ol><li><a href="pages/a.xhtml">Opening</a></li><li><a href="pages/b.xhtml#start">The lake</a></li></ol></nav></body></html>',
+    "OPS/pages/a.xhtml":
+      '<html><body><script>window.unsafe=1</script><img src="https://example.invalid/tracking.png"/><a href="javascript:void(0)">unsafe</a><a href="../pages/b.xhtml#start">Next chapter</a></body></html>',
+    "OPS/pages/b.xhtml":
+      '<html><body><h1 id="start" onclick="window.unsafe=1">The lake</h1>' +
+      text +
+      "</body></html>",
+  };
+  return Buffer.from(
+    zipSync(
+      Object.fromEntries(Object.entries(files).map(([name, value]) => [name, strToU8(value)])),
+      { level: 0 },
+    ),
+  );
+}
+test("local EPUB import is offline, sanitizes markup and restores progress and bookmarks", async (t) => {
+  const page = await openPlugin(browser, { surface: "desk", width: 320, theme: "dark" });
+  t.after(() => page.close());
+  await page.route("https://plugin.test/wake", (route) => route.fulfill({ status: 503 }));
+  await page.reload();
+  await page.locator(".welcome .shelf-open").click();
+  const file = page.locator("input[type=file]");
+  await file.setInputFiles({
+    name: "broken.epub",
+    mimeType: "application/epub+zip",
+    buffer: Buffer.from("oops"),
+  });
+  await page.getByRole("alert").waitFor();
+  await file.setInputFiles({
+    name: "test.epub",
+    mimeType: "application/epub+zip",
+    buffer: epubFixture(),
+  });
+  await page.locator(".typeset").waitFor();
+  assert.equal(await page.locator(".typeset script,.typeset img,.typeset [onclick]").count(), 0);
+  assert.equal(await page.locator(".typeset a").count(), 1);
+  await page.locator(".typeset a").click();
+  await page.locator(".typeset h1").click();
+  assert.equal(await page.evaluate(() => window.unsafe), undefined);
+  await page.locator(".folio-page").evaluate((el) => (el.scrollTop = 960));
+  await page.waitForFunction(() => document.querySelector("footer progress").value > 5);
+  await page.getByLabel("Add bookmark").click();
+  await fits(page);
+  await page.reload();
+  await page.locator(".welcome .shelf-open").click();
+  await page.locator(".book-spine").click();
+  await page.getByLabel("Remove bookmark").waitFor();
+  assert.ok(Math.abs((await page.locator(".folio-page").evaluate((el) => el.scrollTop)) - 960) < 3);
+  await page.keyboard.press("ArrowLeft");
+  await page.locator(".typeset a").waitFor();
+  await page.getByLabel("Contents", { exact: true }).click();
+  await page.getByText("Bookmarks · 1").click();
+  await page.locator(".book-contents nav button").click();
+  await page.locator(".typeset h1").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Remove book and bookmarks").click();
+  await page.getByText("Remove local copy").click();
+  await page.locator(".book-spine").waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => window.demo.calls.length), 0);
+});
+test("download a private EPUB, navigate by title and save an excerpt after review", async (t) => {
+  const page = await openPlugin(browser, { surface: "desk", width: 1020 });
+  t.after(() => page.close());
+  await page.evaluate((data) => (window.demo.epub = data), epubFixture().toString("base64"));
+  await page.getByRole("tab").last().click();
+  await page.getByText("Download to local bookshelf").click();
+  await page.getByLabel("Find a chapter").fill("lake");
+  await page.locator(".book-contents nav button").click();
+  await page.getByRole("button", { name: "Search book text" }).click();
+  await page.getByRole("searchbox", { name: "Search book text" }).fill("pine trees");
+  await page.locator(".book-contents nav button").nth(48).click();
+  assert.equal(await page.locator(".typeset mark").textContent(), "pine trees");
+  assert.ok(await page.locator(".folio-page").evaluate((el) => el.scrollTop > 100));
+  await page
+    .locator(".typeset p")
+    .first()
+    .evaluate((el) => getSelection().selectAllChildren(el));
+  await page.getByText("Review excerpt").click();
+  await page.locator(".clipping .review").waitFor();
+  assert.equal(await page.evaluate(() => window.demo.calls.at(-1).name), "propose_material");
+  assert.match(await page.locator(".review").textContent(), /pine trees/);
+  await page.getByText("Save reference", { exact: true }).click();
+  await page.locator(".clipping .receipt").waitFor();
+  assert.equal(await page.evaluate(() => window.demo.calls.at(-1).name), "confirm_save");
+  await fits(page);
+});
+const libraries = [
+  { id: "essays", name: "Essays", emoji: "⛩️" },
+  { id: "tech", name: "Tech", emoji: "👩🏽‍💻" },
+  { id: "empty", name: "No icon", emoji: null },
+  { id: "legacy", name: "Legacy" },
+  { id: "invalid", name: "Invalid", emoji: "not an icon" },
+];
+const stories = Array.from({ length: 10 }, (_, i) => [
+  "Street " + i + " · " + "日记".repeat(28),
+  "Excerpt",
+]);
+
+test("library glyphs, book fallback and low-profile focus styles", async (t) => {
+  const page = await openPlugin(browser, {
+    surface: "desk",
+    width: 1150,
+    libraries,
+    stories,
+    theme: "dark",
+  });
+  t.after(() => page.close());
+  assert.equal(await page.locator("#picker-library .library-emoji").textContent(), "⛩️");
+  assert.equal(await page.locator(".story .library-emoji").first().textContent(), "⛩️");
+  await page.locator("#picker-library").press("Enter");
+  await page.locator('[role="option"]:focus').waitFor();
+  assert.deepEqual(await page.locator('[role="option"] .library-emoji').allTextContents(), [
+    "⛩️",
+    "👩🏽‍💻",
+  ]);
+  assert.equal(await page.locator('[role="option"] .lucide-book-open').count(), 3);
+  const focusStyles = (el) => [getComputedStyle(el).outlineStyle, getComputedStyle(el).boxShadow];
+  assert.deepEqual(await page.locator('[role="option"]:focus').evaluate(focusStyles), [
+    "none",
+    "none",
+  ]);
+  await page.getByRole("option").nth(1).click();
+  await page.waitForFunction(
+    () => document.querySelector("#picker-library .library-emoji")?.textContent === "👩🏽‍💻",
+  );
+  const input = page.locator("#article-search");
+  await input.focus();
+  assert.deepEqual(await input.evaluate(focusStyles), ["none", "none"]);
+  await fits(page);
+});
+
+test("compact picker bounds, independent scrolling and returning to the same result", async (t) => {
+  const page = await openPlugin(browser, {
+    surface: "picker",
+    width: 408,
+    height: 900,
+    theme: "dark",
+    locale: "zh-CN",
+    libraries,
+    stories,
+    pending: true,
+    maxHeight: 365,
+  });
+  t.after(() => page.close());
+  await page.locator(".loading").waitFor();
+  assert.ok((await page.locator("main").boundingBox()).height < 110);
+  assert.equal(await page.locator(".compact-head").count(), 0);
+  await page.evaluate(() => {
+    window.demo.pending = false;
+    window.demo.resume();
+  });
+  const list = page.locator(".picker-results");
+  await list.waitFor();
+  assert.ok((await page.locator("main").boundingBox()).height <= 365);
+  assert.equal(await page.locator("#picker-library .library-emoji").textContent(), "⛩️");
+  const search = await page.locator("#article-search").boundingBox();
+  await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  assert.equal((await page.locator("#article-search").boundingBox()).y, search.y);
+  const scroll = await list.evaluate((el) => el.scrollTop);
+  assert.ok(scroll > 0);
+  await page.locator(".read-row").last().click();
+  await page.locator(".reading-bar #nav button").click();
+  assert.equal(await list.evaluate((el) => el.scrollTop), scroll);
+  assert.ok(
+    await page
+      .locator(".read-row")
+      .last()
+      .evaluate((el) => el === document.activeElement),
+  );
+  await fits(page);
+});
+
+for (const surface of ["desk", "picker", "article"]) {
+  test("long article keeps navigation and reading progress visible · " + surface, async (t) => {
+    const page = await openPlugin(browser, {
+      surface,
+      width: surface === "desk" ? 1100 : 320,
+      height: 500,
+      libraries,
+      theme: "dark",
+    });
+    t.after(() => page.close());
+    await page.evaluate(() => {
+      window.demo.markdown = "## Section\n\nThe long way home.\n\n".repeat(55);
+    });
+    await page
+      .locator(
+        surface === "desk"
+          ? ".story h2 button"
+          : surface === "picker"
+            ? ".read-row"
+            : "#read-article",
+      )
+      .click();
+    await page.locator(".prose").waitFor();
+    await page.evaluate(() => {
+      (document.querySelector(".quick") || document.scrollingElement).scrollTop = 700;
+    });
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector(".reading-title")).opacity === "1",
+    );
+    const bar = page.locator(".reading-bar");
+    assert.ok(Math.abs((await bar.boundingBox()).y) < 1);
+    const progress = await bar.evaluate(
+      (el) => new DOMMatrix(getComputedStyle(el, "::after").transform).a,
+    );
+    assert.ok(progress > 0 && progress < 1);
+    await page.getByRole("button", { name: "Markdown source" }).click();
+    await page.locator(".reader .manuscript").waitFor();
+    await fits(page);
+    await bar.locator("#nav button").click();
+    await bar.waitFor({ state: "detached" });
+  });
 }
 
 for (const options of [
@@ -34,7 +259,7 @@ for (const options of [
     await page.locator(".story h2 button").click();
     await page.locator(".prose").waitFor();
     await fits(page);
-    await page.locator(".focused > button").click();
+    await page.locator(".reading-bar #nav button").click();
     await page.getByRole("tab").last().click();
     await page.locator(".material").waitFor();
     await fits(page);

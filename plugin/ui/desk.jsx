@@ -28,6 +28,7 @@ import {
   IconButton,
   Workspace,
   Library,
+  LibraryIcon,
   SearchBox,
   Pages,
   Back,
@@ -38,6 +39,7 @@ import {
 } from "./common";
 import { Materials, Proposal, Reader } from "./reading";
 import { askRuntime, hostLocale } from "./bridge";
+import { Bookshelf } from "./bookshelf.jsx";
 import { Landscape } from "./landscape";
 import { t, locale } from "../../i18n/runtime.js";
 
@@ -164,8 +166,8 @@ function Story({ article, book, featured, starred, onStar, read, keep, busy }) {
           </>
         ) : (
           <>
-            <BookOpen size={14} />
-            <span className="truncate">{book}</span>
+            <LibraryIcon emoji={book?.emoji} />
+            <span className="truncate">{book?.name || article.bookSlug || t("Article")}</span>
           </>
         )}
         {!featured && article.publishStatus && (
@@ -204,8 +206,41 @@ function Story({ article, book, featured, starred, onStar, read, keep, busy }) {
   );
 }
 
+async function downloadReference(base, item, progress, cancelled) {
+  const parts = [];
+  let offset = 0,
+    size;
+  progress(0);
+  do {
+    const { chunks } = await request("read_epub", { ...base, materialId: item.id, offset });
+    if (cancelled()) return;
+    if (!chunks?.length) throw new Error(t("Incomplete EPUB download."));
+    for (const chunk of chunks) {
+      size ??= chunk.size;
+      if (
+        !Number.isSafeInteger(size) ||
+        size <= 0 ||
+        size > 50 * 1024 * 1024 ||
+        size !== chunk.size ||
+        offset !== chunk.offset ||
+        typeof chunk.data !== "string" ||
+        !chunk.data.length ||
+        chunk.data.length > 3 * 1024 * 1024
+      )
+        throw new Error(t("Incomplete EPUB download."));
+      const bytes = Uint8Array.from(atob(chunk.data), (c) => c.charCodeAt(0));
+      if (!bytes.length || offset + bytes.length > size)
+        throw new Error(t("Incomplete EPUB download."));
+      parts.push(bytes);
+      offset += bytes.length;
+      progress(Math.round((100 * offset) / size));
+    }
+  } while (offset < size);
+  return new File(parts, item.epubName || "book.epub", { type: "application/epub+zip" });
+}
 function Desk() {
   const op = useRequest();
+  const [shelf, setShelf] = useState(null);
   const [data, setData] = useState();
   const [tab, setTab] = useState("articles");
   const [view, setView] = useState(null);
@@ -297,6 +332,11 @@ function Desk() {
     op.run(async () => {
       const result = await request(tool, { userId: data.userId, proposalId: p.proposalId });
       setData({ ...data, pending: null });
+      if (p.excerpt) {
+        setView(null);
+        if (result.kind === "saved") setMessage(t("Excerpt saved to references."));
+        return;
+      }
       if (result.kind === "saved") {
         localStorage.removeItem(
           keyFor("draft", {
@@ -308,6 +348,44 @@ function Desk() {
       } else setView(p.organizationSlug === base.organizationSlug ? { kind: "draft" } : null);
     });
   }
+  const shelfButton = (
+    <Button
+      className="shelf-open"
+      variant="outline"
+      onClick={() => {
+        setShelf({});
+        window.scrollTo(0, 0);
+      }}
+    >
+      <BookOpen />
+      {t("Local bookshelf")}
+    </Button>
+  );
+  if (shelf)
+    return (
+      <Bookshelf
+        back={() => setShelf(null)}
+        download={
+          shelf.item
+            ? (progress, cancelled) => downloadReference(base, shelf.item, progress, cancelled)
+            : null
+        }
+        workspace={
+          base.organizationSlug && {
+            writable: data.writable && !data.pending,
+            proposal: data.pending?.excerpt ? data.pending : null,
+            async preview(bookId, title, text) {
+              const pending = await request("propose_material", { ...base, title, text });
+              setData({ ...data, pending: { ...pending, bookId } });
+            },
+            async decide(tool, p) {
+              await request(tool, { userId: base.userId, proposalId: p.proposalId });
+              setData({ ...data, pending: null });
+            },
+          }
+        }
+      />
+    );
   const error = <Notice {...op} initial={!data} />;
   if (!data)
     return (
@@ -315,6 +393,7 @@ function Desk() {
         <div className="welcome">
           <Landscape />
           <Brand />
+          {shelfButton}
         </div>
         <Notice {...op} initial clear={null} />
       </main>
@@ -332,10 +411,14 @@ function Desk() {
           </>
         )}
         {view.kind === "reader" && (
-          <>
-            <Back onClick={back} />
-            <Reader data={view} busy={op.busy} keep={() => keep(view.article)} />
-          </>
+          <Reader
+            data={view}
+            busy={op.busy}
+            keep={() => keep(view.article)}
+            back={back}
+            library={data.books.find((b) => b.id === view.article.bookId)}
+            workspace={data.organizations.find((o) => o.slug === data.organizationSlug)?.name}
+          />
         )}
         {view.kind === "saved" && (
           <div className="paper">
@@ -380,6 +463,7 @@ function Desk() {
           />
         )}
         <div className="actions">
+          {shelfButton}
           <IconButton label={t("Refresh")} disabled={op.busy} onClick={() => browse({})}>
             <RefreshCw />
           </IconButton>
@@ -447,7 +531,14 @@ function Desk() {
           </div>
           {tab === "refs" ? (
             <>
-              <Materials items={refs.items} />
+              <Materials
+                items={refs.items}
+                busy={op.busy}
+                download={(item) => {
+                  setShelf({ item });
+                  window.scrollTo(0, 0);
+                }}
+              />
               {refs.nextOffset != null && (
                 <Button
                   variant="outline"
@@ -502,9 +593,7 @@ function Desk() {
                     article={a}
                     featured={feature && i === 0}
                     busy={op.busy}
-                    book={
-                      data.books.find((b) => b.id === a.bookId)?.name || a.bookSlug || t("Article")
-                    }
+                    book={data.books.find((b) => b.id === a.bookId)}
                     starred={stars.some((s) => s.id === a.id)}
                     onStar={() => star(a)}
                     read={() => read(a)}

@@ -5,8 +5,8 @@
   "name": "MuseCanto",
   "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
   "whenToUse": "Use when someone wants to find a MuseCanto article, start a draft, collect references, or save reviewed changes.",
-  "version": "0.4.0",
-  "releaseNotes": "Open MuseCanto from the left navigation to read, star, draft and browse references. Quickly choose articles from the composer and review changes in the redesigned task view.",
+  "version": "0.5.0",
+  "releaseNotes": "Read and search local EPUBs, bookmark passages, and review excerpts for your workspace. Includes a refreshed account panel, compact article picker and library emoji.",
   "mainView": {
     "title": "MuseCanto",
     "icon": "folder",
@@ -559,7 +559,7 @@
       "contributions": [
         {
           "id": "browse",
-          "title": "MuseCanto",
+          "title": "🪶 MuseCanto",
           "presentation": "popover",
           "position": "composer.toolbar",
           "view": "picker"

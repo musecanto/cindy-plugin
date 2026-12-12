@@ -66,6 +66,14 @@ export function fixture() {
         return { resource: { id: "inbox", name: "Inbox" } };
       case "list_reference_materials":
         return { items: [{ id: "note", title: "Field notes" }], nextOffset: null };
+      case "read_reference_epub":
+        return {
+          offset: input.offset,
+          size: 7,
+          data: Buffer.from("example")
+            .subarray(input.offset, input.offset + 3)
+            .toString("base64"),
+        };
       case "get_reference_material":
         return { resource: { id: "note", title: "Field notes", text: "Excerpt" } };
       case "list_documents":

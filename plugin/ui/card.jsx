@@ -17,7 +17,6 @@ import {
   Notice,
   Receipt,
   Empty,
-  Back,
   IconButton,
   Workspace,
   Library,
@@ -49,36 +48,46 @@ function Picker({ data, pick, choose, read, busy, global }) {
     return <Empty>{t("No readable workspaces. Check your membership in MuseCanto.")}</Empty>;
   return (
     <>
-      {data.kind === "picker" && (
-        <div className="filters">
-          <Workspace
-            data={data}
-            choose={(organizationSlug) => pick({ userId: data.userId, organizationSlug })}
-          />
-          {!data.query && !!data.books.length && (
-            <Library data={data} choose={(bookId) => pick({ ...base, bookId })} />
-          )}
-        </div>
-      )}
+      <div className="picker-controls">
+        {data.kind === "picker" && (
+          <div className="filters">
+            <Workspace
+              data={data}
+              choose={(organizationSlug) => pick({ userId: data.userId, organizationSlug })}
+            />
+            {!data.query && !!data.books.length && (
+              <Library data={data} choose={(bookId) => pick({ ...base, bookId })} />
+            )}
+          </div>
+        )}
+        {data.organizationSlug && (
+          <>
+            <SearchBox
+              query={data.query}
+              key={data.organizationSlug}
+              busy={busy}
+              submit={(query) => pick({ ...book, query })}
+            />
+            <h2 className="section-title">
+              {data.query ? t("Search results") : t("Recently updated")}
+              {global && items.length > 0 && <span className="result-count">{items.length}</span>}
+            </h2>
+          </>
+        )}
+      </div>
       {!data.organizationSlug ? (
         <Empty>
           {t("Choose a workspace to browse. You can also set a default in the plugin settings.")}
         </Empty>
       ) : (
-        <>
-          <SearchBox
-            query={data.query}
-            key={data.organizationSlug}
-            busy={busy}
-            submit={(query) => pick({ ...book, query })}
-          />
-          <h2 className="section-title">
-            {data.query ? t("Search results") : t("Recently updated")}
-          </h2>
+        <div
+          className="picker-results"
+          key={JSON.stringify([data.organizationSlug, data.bookId, data.query, data.offset])}
+        >
           {items.map((a) => (
             <section className="result" key={a.id}>
               <button className="read-row" disabled={busy} onClick={() => read(a)}>
-                <strong>{a.name}</strong>
+                <strong title={a.name}>{a.name}</strong>
                 <small>
                   {[
                     data.books?.find((b) => b.id === a.bookId)?.name || a.bookSlug,
@@ -87,17 +96,19 @@ function Picker({ data, pick, choose, read, busy, global }) {
                     .filter(Boolean)
                     .join(" · ")}
                 </small>
-                {a.excerpt && <span>{a.excerpt}</span>}
+                {a.excerpt && !global && <span>{a.excerpt}</span>}
               </button>
               <Button
                 className="choose"
-                size="sm"
+                size={global ? "icon-sm" : "sm"}
+                title={global ? t("Keep for a task") : undefined}
+                aria-label={global ? t("Keep for a task") : undefined}
                 variant="outline"
                 disabled={busy}
                 onClick={() => choose(a)}
               >
                 {global ? <BookmarkPlus /> : <Check />}
-                {global ? t("Keep for a task") : t("Use this article")}
+                {!global && t("Use this article")}
               </Button>
             </section>
           ))}
@@ -116,7 +127,7 @@ function Picker({ data, pick, choose, read, busy, global }) {
               move={(offset) => pick({ ...book, query: data.query, offset })}
             />
           )}
-        </>
+        </div>
       )}
     </>
   );
@@ -130,9 +141,10 @@ function Card() {
   const returning = useRef();
   useLayoutEffect(() => {
     if (!returning.current) return;
-    const { scroll, index } = returning.current;
+    const { scroll, index, listScroll } = returning.current;
     returning.current = null;
     window.scrollTo(0, scroll);
+    document.querySelector(".picker-results")?.scrollTo(0, listScroll);
     const focus =
       document.querySelectorAll(".read-row")[index] || document.querySelector("#read-article");
     focus?.focus({ preventScroll: true });
@@ -169,6 +181,10 @@ function Card() {
       setLocale(context.locale);
       setLanguage(locale);
       document.documentElement.lang = locale;
+      const limit = context.containerDimensions?.maxHeight;
+      if (Number.isFinite(limit) && limit > 0)
+        document.documentElement.style.setProperty("--available-height", limit + "px");
+      else document.documentElement.style.removeProperty("--available-height");
       if (context.theme) document.documentElement.style.colorScheme = context.theme;
       for (const [key, value] of Object.entries(context.styles?.variables || {}))
         document.documentElement.style.setProperty(key, value);
@@ -205,6 +221,7 @@ function Card() {
   const choose = (a) => display(global ? "remember_article" : "bind_article", articleArgs(data, a));
   const read = (a) => {
     const scroll = window.scrollY;
+    const listScroll = document.querySelector(".picker-results")?.scrollTop || 0;
     const focus = document.activeElement;
     const index = [...document.querySelectorAll(".read-row")].indexOf(focus);
     op.run(async () => {
@@ -212,7 +229,7 @@ function Card() {
         "read_article",
         articleArgs({ ...data, organizationSlug: a.organizationSlug || data.organizationSlug }, a),
       );
-      show({ ...result, returnTo: data, index, scroll });
+      show({ ...result, returnTo: data, index, scroll, listScroll });
     });
   };
   function back() {
@@ -224,8 +241,8 @@ function Card() {
     kind = data?.kind;
   return (
     <main className={"compact " + (global ? "quick" : "task")} aria-busy={op.busy}>
-      <header className="compact-head">
-        {kind !== "reader" && (
+      {kind !== "reader" && (data || failure || op.error) && (
+        <header className="compact-head">
           <h1>
             <Feather />
             {browsing
@@ -242,43 +259,43 @@ function Card() {
                       ? t("Workspace")
                       : t("Current article")}
           </h1>
-        )}
-        <nav id="nav" className="actions">
-          {kind === "reader" ? (
-            <Back onClick={back} label={t("Back to article details")} />
-          ) : (
-            <>
-              {!browsing && (
+          <nav id="nav" className="actions">
+            {!browsing && (
+              <Button
+                id="browse-articles"
+                variant="outline"
+                disabled={op.busy}
+                size="sm"
+                onClick={() => pick()}
+              >
+                {global ? t("Choose another article") : t("Article picker")}
+              </Button>
+            )}
+            {!global &&
+              (kind === "overview" ? (
+                <IconButton label={t("Refresh")} onClick={() => display("task_overview")}>
+                  <RefreshCw />
+                </IconButton>
+              ) : (
                 <Button
-                  id="browse-articles"
-                  variant="outline"
-                  disabled={op.busy}
+                  id="show-current"
+                  variant="ghost"
                   size="sm"
-                  onClick={() => pick()}
+                  onClick={() => display("task_overview")}
                 >
-                  {global ? t("Choose another article") : t("Article picker")}
+                  {t("Current article")}
                 </Button>
-              )}
-              {!global &&
-                (kind === "overview" ? (
-                  <IconButton label={t("Refresh")} onClick={() => display("task_overview")}>
-                    <RefreshCw />
-                  </IconButton>
-                ) : (
-                  <Button
-                    id="show-current"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => display("task_overview")}
-                  >
-                    {t("Current article")}
-                  </Button>
-                ))}
-            </>
-          )}
-        </nav>
-      </header>
-      <Notice {...op} error={op.error || failure} initial={!data} />
+              ))}
+          </nav>
+        </header>
+      )}
+      <Notice
+        {...op}
+        busy={!data || op.busy}
+        error={op.error || failure}
+        initial={!data}
+        clear={data && op.clear}
+      />
       {browsing && (
         <Picker
           data={data}
@@ -289,7 +306,23 @@ function Card() {
           global={global}
         />
       )}
-      {kind === "reader" && <Reader data={data} open={open} />}
+      {kind === "reader" && (
+        <Reader
+          data={data}
+          open={open}
+          back={back}
+          busy={op.busy}
+          library={data.returnTo.books?.find((b) => b.id === current.bookId)}
+          workspace={
+            data.returnTo.organizations?.find((o) => o.slug === current.organizationSlug)?.name
+          }
+          keep={
+            global && data.returnTo.kind === "picker"
+              ? () => display("remember_article", articleArgs(data.returnTo, current))
+              : undefined
+          }
+        />
+      )}
       {kind === "bound" && <Receipt>{t("Selected for this task")}</Receipt>}
       {kind === "saved" && (
         <Receipt>

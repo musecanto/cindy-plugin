@@ -82,7 +82,7 @@ async function connect(callId, expectedAccountId) {
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.4.0" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.5.0" },
   });
   if (init.protocolVersion !== protocol)
     throw new Error(t("This MuseCanto MCP protocol version is unsupported."));
@@ -374,6 +374,8 @@ async function handle(msg, session, desk = false) {
   const show = (kind, fields) => ({ kind, userId, ...fields });
   function propose(tool, input, preview) {
     checkWritable();
+    if (desk && state.pending && !state.pending.receipt)
+      throw new Error(t("Save or dismiss the pending preview first."));
     if (state.pending?.attempted && !state.pending.receipt)
       throw new Error(
         t("A save is awaiting confirmation. Retry that operation from MuseCanto first."),
@@ -449,6 +451,33 @@ async function handle(msg, session, desk = false) {
         markdown: article.markdown,
         editable: article.markdownRoundTrips === true,
       });
+    }
+    case "read_epub": {
+      if (!desk) throw new Error(t("Unknown MuseCanto operation."));
+      // Amortize MCP initialization across a bounded batch without caching credentials.
+      const chunks = [];
+      let start = args.offset;
+      for (let i = 0; i < 3; i++) {
+        const { offset, size, data } = await call("read_reference_epub", {
+          organizationSlug: required(space, "organizationSlug"),
+          materialId: required(args.materialId, "materialId"),
+          offset: start,
+        });
+        if (
+          offset !== start ||
+          !Number.isSafeInteger(size) ||
+          size > 50 * 1024 * 1024 ||
+          typeof data !== "string" ||
+          !data.length ||
+          data.length > 3 * 1024 * 1024 ||
+          data.length % 4
+        )
+          throw new Error(t("Incomplete EPUB download."));
+        chunks.push({ offset, size, data });
+        start += (data.length / 4) * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
+        if (start >= size) break;
+      }
+      return { chunks };
     }
     case "list_materials": {
       const page = await call("list_reference_materials", {
@@ -545,7 +574,7 @@ async function handle(msg, session, desk = false) {
           {
             ...preview,
             label: t("Attach existing reference"),
-            title: resource.title || resource.kind,
+            title: resource.title || resource.epubName || resource.kind,
             text: resource.text || resource.sourceUrl,
           },
         );
@@ -565,6 +594,7 @@ async function handle(msg, session, desk = false) {
         { ...input, material },
         {
           ...preview,
+          ...(desk && { excerpt: true }),
           label: target ? t("Save and attach reference") : t("Save reference"),
           title: args.title,
           text: args.text,
@@ -641,6 +671,8 @@ if (typeof BroadcastChannel !== "undefined") {
     "read_article",
     "remember_article",
     "list_materials",
+    "read_epub",
+    "propose_material",
     "propose_article",
     "confirm_save",
     "dismiss_preview",
