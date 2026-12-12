@@ -343,6 +343,12 @@ test("compact picker bounds, independent scrolling and returning to the same res
   });
   t.after(() => page.close());
   await page.locator(".loading").waitFor();
+  const area = await page.locator("main").boundingBox();
+  const spinner = await page.locator(".loading svg").boundingBox();
+  for (const [axis, size] of [["x", "width"], ["y", "height"]]) {
+    assert.ok(Math.abs(spinner[axis] + spinner[size] / 2 - area[axis] - area[size] / 2) < 1);
+  }
+  assert.equal(await page.locator('[data-slot="skeleton"]').count(), 0);
   assert.ok((await page.locator("main").boundingBox()).height < 110);
   assert.equal(await page.locator(".compact-head").count(), 0);
   await page.evaluate(() => {
@@ -368,6 +374,135 @@ test("compact picker bounds, independent scrolling and returning to the same res
       .evaluate((el) => el === document.activeElement),
   );
   await fits(page);
+});
+
+test("references preserve the existing document, support multiple articles and recover from a locked input", async (t) => {
+  const page = await openPlugin(browser, {
+    surface: "picker", width: 320, stories: [["Same title"], ["Same title"]],
+  });
+  t.after(() => page.close());
+  const original = {
+    type: "paragraph",
+    content: [
+      { type: "text", text: "Existing text ".repeat(10000) },
+      { type: "mentionChip", attrs: { kind: "file", path: "notes.txt", label: "notes" } },
+    ],
+  };
+  await page.evaluate((paragraph) => {
+    window.demo.draft = { type: "doc", content: [paragraph] };
+    window.demo.locked = true;
+  }, original);
+  await page.locator(".read-row").first().click();
+  await page.locator(".reading-bar .cite").click();
+  await page.getByRole("alert").waitFor();
+  assert.equal(await page.locator('.cite[data-added="true"]').count(), 0);
+  await page.evaluate(() => (window.demo.locked = false));
+  await page.locator("#retry").click();
+  await page.locator('.cite[data-added="true"]').waitFor();
+  await page.locator(".reading-bar #nav button").click();
+  await page.locator(".cite").last().click();
+  await page.locator('.cite[data-added="true"]').nth(1).waitFor();
+  const { draft, calls } = await page.evaluate(() => window.demo);
+  assert.deepEqual(draft.content[0], original);
+  assert.equal(draft.content.length, 3);
+  assert.notEqual(draft.content[1].content[0].attrs.path, draft.content[2].content[0].attrs.path);
+  assert.ok(calls.some(({ args }) => args.offset === 128000 && args.revision === "1"));
+  assert.doesNotMatch(JSON.stringify(calls), /Existing text|remember_article|bind_article/);
+});
+
+test("new chat insertion explains @mc, updates the choice and stays visible in a long preview", async (t) => {
+  const name = '春天 <img src=x> & "Sun"'.repeat(10);
+  const page = await openPlugin(browser, {
+    surface: "start-picker", width: 320, locale: "zh-CN", theme: "dark",
+    stories: [[name], ["第二篇"], ...Array.from({ length: 8 }, (_, i) => ["稿件" + i])],
+  });
+  t.after(() => page.close());
+  const buttons = page.locator(".cite");
+  const guide = page.locator(".mention-guide");
+  const title = guide.locator(".guide-title");
+  assert.equal(await buttons.first().textContent(), "插入");
+  assert.equal(await guide.count(), 0);
+  await buttons.last().click();
+  assert.equal(await title.textContent(), "稿件7");
+  assert.match(await guide.textContent(), /新对话仅支持 @ 引用/);
+  assert.equal(await guide.locator("kbd").textContent(), "@mc");
+  assert.equal(await page.locator('[data-added="true"]').count(), 0);
+  await buttons.first().click();
+  assert.equal(await title.textContent(), name);
+  assert.equal(await guide.locator("img").count(), 0);
+  assert.equal(await page.locator('[data-guiding="true"]').count(), 1);
+  await fits(page);
+  await guide.getByRole("button", { name: "关闭" }).click();
+  assert.equal(await guide.count(), 0);
+  await page.evaluate(() => { window.demo.markdown = "很长的正文。".repeat(300); });
+  await page.locator(".read-row").nth(1).click();
+  await page.locator(".reader").waitFor();
+  await page.locator("main").evaluate((main) => main.scrollTop = 800);
+  await page.locator(".reading-bar .cite").click();
+  assert.equal(await title.textContent(), "第二篇");
+  assert.ok(await guide.evaluate((el) => {
+    const box = el.getBoundingClientRect(), main = el.closest("main");
+    return main.scrollTop > 0 && box.top >= 0 && box.bottom <= main.getBoundingClientRect().bottom;
+  }));
+  const calls = await page.evaluate(() => window.demo.calls);
+  assert.deepEqual(calls.map((c) => c.name), [
+    "article_picker", "prefer_article", "prefer_article", "read_article", "prefer_article",
+  ]);
+  assert.deepEqual(calls.at(-1).args, { userId: "author", organizationSlug: "personal", documentId: "article-1" });
+  await fits(page);
+});
+
+test("new chat insertion offers retry when the choice cannot be prioritized", async (t) => {
+  const page = await openPlugin(browser, { surface: "start-picker", width: 320 });
+  t.after(() => page.close());
+  await page.locator(".cite").waitFor();
+  await page.evaluate(() => { window.demo.fail = true; });
+  await page.locator(".cite").click();
+  await page.locator("#retry").waitFor();
+  assert.equal(await page.locator(".mention-guide").count(), 0);
+  await page.locator("#retry").click();
+  assert.match(await page.locator(".mention-guide").textContent(), /New chats only support @ references/);
+  await fits(page);
+});
+
+test("an existing task without draft access suggests @ without calling it a new chat", async (t) => {
+  const page = await openPlugin(browser, { surface: "picker" });
+  t.after(() => page.close());
+  await page.locator(".cite").waitFor();
+  await page.evaluate(() => {
+    window.demo.noDraft = true;
+    window.app.onhostcontextchanged();
+  });
+  await page.locator(".read-row").click();
+  await page.locator(".reader .cite").click();
+  assert.match(await page.locator(".mention-guide").textContent(), /Use @ in this input/);
+  assert.deepEqual(await page.evaluate(() => window.demo.calls.map((c) => c.name)), [
+    "article_picker", "read_article", "prefer_article",
+  ]);
+});
+
+test("a reference card requires a separate click to change the editing target", async (t) => {
+  const page = await openPlugin(browser, { surface: "article", width: 320 });
+  t.after(() => page.close());
+  await page.locator("#references").waitFor();
+  await page.evaluate(() => window.app.ontoolresult({
+    structuredContent: {
+      kind: "reference",
+      userId: "author",
+      organizationSlug: "editorial-studio",
+      article: { ...window.demo.article, organizationSlug: "editorial-studio", id: "cited" },
+    },
+  }));
+  const use = page.getByRole("button", { name: "Use in this task" });
+  await use.waitFor();
+  assert.equal(await page.locator("#references").count(), 0);
+  assert.equal(await page.evaluate(() => window.demo.calls.length), 1);
+  await use.click();
+  await page.locator(".receipt").waitFor();
+  assert.deepEqual(await page.evaluate(() => window.demo.calls.at(-1)), {
+    name: "bind_article",
+    args: { organizationSlug: "editorial-studio", documentId: "cited", userId: "author" },
+  });
 });
 
 for (const surface of ["desk", "picker", "article"]) {
@@ -487,7 +622,7 @@ for (const options of [
     await page.locator("#write").waitFor();
     await fits(page);
   });
-  test("browse, search, retry and keep a candidate · " + label, async (t) => {
+  test("browse, search, retry and cite from the list and preview · " + label, async (t) => {
     const page = await openPlugin(browser, { ...options, surface: "picker" });
     t.after(() => page.close());
     const spaces = page.locator("#picker-workspace"),
@@ -513,11 +648,15 @@ for (const options of [
     await page.locator("form button[type=button]").click();
     await page.locator("#retry").click();
     await page.locator(".result .choose").click();
-    await page.locator(".sheet").waitFor();
-    assert.equal(await page.evaluate(() => window.demo.calls.at(-1).name), "remember_article");
-    const read = page.getByRole("button", {
-      name: options.locale === "en" ? "Read in Cindy" : "在 Cindy 阅读",
-    });
+    await page.locator('.cite[data-added="true"]').waitFor();
+    const [chip] = await page.evaluate(() => window.demo.draft.content[0].content);
+    assert.equal(chip.type, "mentionChip");
+    assert.equal(chip.attrs.kind, "plugin-resource");
+    assert.equal(chip.attrs.label, await page.locator(".read-row strong").textContent());
+    assert.ok(chip.attrs.path.startsWith("cindy://plugin-resource/musecanto/resolve_article/"));
+    const id = chip.attrs.path.split("/").at(-1);
+    assert.deepEqual(JSON.parse(Buffer.from(id, "base64url")), ["author", "editorial-studio", "draft"]);
+    const read = page.locator(".read-row");
     await read.click();
     await page.locator(".reader .prose").waitFor();
     assert.equal(await page.locator(".reader .prose em").count(), 0);
@@ -528,8 +667,13 @@ for (const options of [
     assert.equal(await manuscript.locator("em").count(), 0);
     assert.deepEqual(await page.evaluate(() => window.demo.calls.at(-1)), {
       name: "read_article",
-      args: { organizationSlug: "personal", documentId: "draft", userId: "author" },
+      args: { organizationSlug: "editorial-studio", documentId: "draft", userId: "author" },
     });
+    const cite = page.locator(".reading-bar .cite");
+    assert.ok(await cite.evaluate((el) => el.scrollHeight <= el.clientHeight));
+    await cite.click();
+    await page.waitForFunction(() => window.demo.calls.at(-1).args.mode === "read");
+    assert.equal(await page.evaluate(() => window.demo.draft.content.length), 1);
     await fits(page);
     await page
       .getByRole("button", {

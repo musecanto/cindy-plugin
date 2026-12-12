@@ -67,7 +67,7 @@ export function Manuscript({ text, raw }) {
     </div>
   );
 }
-export function Reader({ data, open, keep, busy, back, workspace, library }) {
+export function Reader({ data, open, keep, action, busy, back, workspace, library }) {
   const [raw, setRaw] = useState(false);
   const { article } = data;
   const revision = article.version != null && t("Revision {version}", { version: article.version });
@@ -91,6 +91,7 @@ export function Reader({ data, open, keep, busy, back, workspace, library }) {
         </div>
         <div className="actions">
           <External article={article} open={open} />
+          {action}
           {keep && (
             <Button
               disabled={busy}

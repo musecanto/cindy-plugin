@@ -2,13 +2,15 @@ import { App } from "@modelcontextprotocol/ext-apps";
 import { useEffect, useState, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
+  AtSign,
   BookOpen,
-  BookmarkPlus,
   Check,
   Feather,
   FileText,
   Paperclip,
+  Plus,
   RefreshCw,
+  X,
 } from "lucide-react";
 import { Button } from "./components/button";
 import { t, locale, setLocale } from "../../i18n/runtime.js";
@@ -40,7 +42,85 @@ async function call(name, args = {}) {
     throw new Error(result.content?.[0]?.text || t("Operation failed"));
   return result.structuredContent;
 }
-function Picker({ data, pick, choose, read, busy, global }) {
+
+// Cindy sends a plugin-resource mention to the model with its resolver and Resource ID.
+// Keep the ID URL-safe and independent of titles, which may change or be duplicated.
+function articleMention(data, article) {
+  const target = JSON.stringify([data.userId, data.organizationSlug, article.id]);
+  const bytes = new TextEncoder().encode(target);
+  const id = btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+  if (id.length > 256) throw new Error(t("This article ID is too long to reference."));
+  const title = article.name.replace(/\s+/g, " ").trim() || t("Article");
+  return {
+    type: "mentionChip",
+    attrs: {
+      kind: "plugin-resource",
+      path: "cindy://plugin-resource/musecanto/resolve_article/" + id,
+      label: title.length > 128 ? title.slice(0, 127).replace(/[\uD800-\uDBFF]$/, "") + "…" : title,
+      sourceLabel: "MuseCanto",
+    },
+  };
+}
+
+function MentionGuide({ title, newChat, close }) {
+  return (
+    <aside className="mention-guide">
+      <AtSign size={17} aria-hidden="true" />
+      <div role="status" aria-live="polite" aria-atomic="true">
+        <strong>{newChat ? t("New chats only support @ references") : t("Use @ in this input")}</strong>
+        <p>{t("In the input, type")} <kbd>@mc</kbd> {t("and select this article to insert it.")}</p>
+        <div className="guide-title" title={title}>{title}</div>
+      </div>
+      <IconButton label={t("Close")} onClick={close}><X /></IconButton>
+    </aside>
+  );
+}
+
+async function draft(args) {
+  try {
+    const result = await app.callServerTool(
+      { name: "cindy.ui.draft", arguments: args },
+      { signal: controller.signal, timeout: 10000 },
+    );
+    // Host tools return JSON in a text block, unlike the plugin's own tools.
+    if (result.isError) throw new Error();
+    const value = result.structuredContent ?? JSON.parse(result.content[0].text);
+    if (!value?.revision) throw new Error();
+    return value;
+  } catch {
+    throw new Error(t("Could not access the input. Return to an editable task and retry."));
+  }
+}
+
+async function insertMention(mention) {
+  // Check locally for an existing chip, including after the picker was reopened.
+  // Never pass the user's draft to MuseCanto or rewrite it from this snapshot.
+  let offset = 0;
+  let revision;
+  let json = "";
+  do {
+    const part = await draft({ mode: "read", offset, ...(revision && { revision }) });
+    json += part.chunk;
+    revision = part.revision;
+    offset = part.nextOffset;
+  } while (offset != null);
+  const contains = (node) =>
+    (node?.type === mention.type && node.attrs?.path === mention.attrs.path) ||
+    node?.content?.some(contains);
+  if (contains(JSON.parse(json))) return;
+  await draft({
+    mode: "append",
+    document: {
+      type: "doc",
+      content: [{ type: "paragraph", content: [mention, { type: "text", text: " " }] }],
+    },
+  });
+}
+
+function Picker({ data, pick, choose, read, busy, quick, referenceButton }) {
   const base = { userId: data.userId, organizationSlug: data.organizationSlug };
   const book = { ...base, bookId: data.bookId };
   const items = data.items.filter((a) => a.type === "document");
@@ -70,7 +150,7 @@ function Picker({ data, pick, choose, read, busy, global }) {
             />
             <h2 className="section-title">
               {data.query ? t("Search results") : t("Recently updated")}
-              {global && items.length > 0 && <span className="result-count">{items.length}</span>}
+              {quick && items.length > 0 && <span className="result-count">{items.length}</span>}
             </h2>
           </>
         )}
@@ -96,20 +176,22 @@ function Picker({ data, pick, choose, read, busy, global }) {
                     .filter(Boolean)
                     .join(" · ")}
                 </small>
-                {a.excerpt && !global && <span>{a.excerpt}</span>}
+                {a.excerpt && !quick && <span>{a.excerpt}</span>}
               </button>
-              <Button
-                className="choose"
-                size={global ? "icon-sm" : "sm"}
-                title={global ? t("Keep for a task") : undefined}
-                aria-label={global ? t("Keep for a task") : undefined}
-                variant="outline"
-                disabled={busy}
-                onClick={() => choose(a)}
-              >
-                {global ? <BookmarkPlus /> : <Check />}
-                {!global && t("Use this article")}
-              </Button>
+              {quick ? (
+                referenceButton(data, a)
+              ) : (
+                <Button
+                  className="choose"
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => choose(a)}
+                >
+                  <Check />
+                  {t("Use this article")}
+                </Button>
+              )}
             </section>
           ))}
           {!items.length && <Empty>{noResults(data)}</Empty>}
@@ -149,10 +231,21 @@ function Card() {
       document.querySelectorAll(".read-row")[index] || document.querySelector("#read-article");
     focus?.focus({ preventScroll: true });
   }, [data]);
-  const global = source === "picker";
+  const quick = source === "picker" || source === "start-picker";
+  const [added, setAdded] = useState(new Set());
+  const [canInsert, setCanInsert] = useState(false);
+  const [guide, setGuide] = useState(null);
+  const [newChat, setNewChat] = useState(false);
+  useLayoutEffect(() => {
+    if (!guide) return;
+    document.querySelector('.picker-results [data-guiding="true"]')?.scrollIntoView({ block: "nearest" });
+    const timeout = setTimeout(() => setGuide(null), 5 * 60 * 1000);
+    return () => clearTimeout(timeout);
+  }, [guide]);
   const browsing = ["picker", "search"].includes(data?.kind);
   function show(next) {
     setData(next);
+    setGuide(null);
     setFailure(null);
     op.clear();
     window.scrollTo(0, 0);
@@ -178,6 +271,9 @@ function Card() {
   useEffect(() => {
     function theme() {
       const context = app.getHostContext() || {};
+      const host = context.cindy;
+      setNewChat(!host?.source?.sessionId);
+      setCanInsert(!!host?.source?.sessionId && !!host.capabilities?.includes("draft"));
       setLocale(context.locale);
       setLanguage(locale);
       document.documentElement.lang = locale;
@@ -205,7 +301,7 @@ function Card() {
         theme();
         const id = app.getHostContext()?.cindy?.source?.viewId;
         setSource(id);
-        if (id === "picker") display("article_picker");
+        if (id === "picker" || id === "start-picker") display("article_picker");
         if (id === "article") display("task_overview");
       })
       .catch((error) =>
@@ -218,7 +314,40 @@ function Card() {
   const pick = (args) => display("article_picker", args);
   const open = (url) => op.run(() => app.openLink({ url }));
   const decide = (tool, p) => display(tool, { proposalId: p.proposalId });
-  const choose = (a) => display(global ? "remember_article" : "bind_article", articleArgs(data, a));
+  const choose = (a) => display("bind_article", articleArgs(data, a));
+  function referenceButton(list, article) {
+    const key = JSON.stringify(articleArgs(list, article));
+    const done = canInsert && added.has(key);
+    const guiding = !canInsert && guide?.key === key;
+    const label = done ? t("Inserted") : t("Insert");
+    return (
+      <Button
+        className="choose cite"
+        variant="outline"
+        size="sm"
+        title={label}
+        aria-label={label + " · " + article.name}
+        data-added={done}
+        data-guiding={guiding}
+        disabled={op.busy}
+        onClick={() =>
+          op.run(async () => {
+            if (!canInsert) {
+              setGuide(null);
+              await call("prefer_article", articleArgs(list, article));
+              setGuide({ key, title: article.name });
+              return;
+            }
+            await insertMention(articleMention(list, article));
+            setAdded((items) => new Set(items).add(key));
+          })
+        }
+      >
+        {done ? <Check /> : canInsert ? <Plus /> : <AtSign />}
+        {label}
+      </Button>
+    );
+  }
   const read = (a) => {
     const scroll = window.scrollY;
     const listScroll = document.querySelector(".picker-results")?.scrollTop || 0;
@@ -227,7 +356,7 @@ function Card() {
     op.run(async () => {
       const result = await call(
         "read_article",
-        articleArgs({ ...data, organizationSlug: a.organizationSlug || data.organizationSlug }, a),
+        articleArgs(browsing ? data : { ...data, organizationSlug: a.organizationSlug }, a),
       );
       show({ ...result, returnTo: data, index, scroll, listScroll });
     });
@@ -240,15 +369,15 @@ function Card() {
     candidate = data?.candidate,
     kind = data?.kind;
   return (
-    <main className={"compact " + (global ? "quick" : "task")} aria-busy={op.busy}>
+    <main className={"compact " + (quick ? "quick" : "task")} aria-busy={op.busy}>
       {kind !== "reader" && (data || failure || op.error) && (
         <header className="compact-head">
           <h1>
             <Feather />
             {browsing
-              ? t("Article picker")
-              : kind === "candidate"
-                ? t("Article selected")
+              ? quick ? t("Reference articles") : t("Article picker")
+              : kind === "reference"
+                ? t("Referenced article")
                 : kind === "materials"
                   ? data.attached
                     ? t("Attached references")
@@ -268,10 +397,13 @@ function Card() {
                 size="sm"
                 onClick={() => pick()}
               >
-                {global ? t("Choose another article") : t("Article picker")}
+                {t("Article picker")}
               </Button>
             )}
-            {!global &&
+            {quick && browsing && (
+              <small>{t("Click a title to preview")}</small>
+            )}
+            {!quick &&
               (kind === "overview" ? (
                 <IconButton label={t("Refresh")} onClick={() => display("task_overview")}>
                   <RefreshCw />
@@ -303,7 +435,8 @@ function Card() {
           read={read}
           choose={choose}
           busy={op.busy}
-          global={global}
+          quick={quick}
+          referenceButton={referenceButton}
         />
       )}
       {kind === "reader" && (
@@ -316,12 +449,11 @@ function Card() {
           workspace={
             data.returnTo.organizations?.find((o) => o.slug === current.organizationSlug)?.name
           }
-          keep={
-            global && data.returnTo.kind === "picker"
-              ? () => display("remember_article", articleArgs(data.returnTo, current))
-              : undefined
-          }
+          action={quick && referenceButton(data.returnTo, current)}
         />
+      )}
+      {!canInsert && guide && (
+        <MentionGuide title={guide.title} newChat={newChat} close={() => setGuide(null)} />
       )}
       {kind === "bound" && <Receipt>{t("Selected for this task")}</Receipt>}
       {kind === "saved" && (
@@ -342,7 +474,11 @@ function Card() {
               </Button>
             )}
             <External article={current} open={open} />
-            {!global && (
+            {kind === "reference" ? (
+              <Button size="sm" disabled={op.busy} onClick={() => choose(current)}>
+                {t("Use in this task")}
+              </Button>
+            ) : (
               <Button
                 id="references"
                 variant="ghost"
@@ -368,13 +504,6 @@ function Card() {
             </>
           )}
         </section>
-      )}
-      {kind === "candidate" && (
-        <p className="hint">
-          {t(
-            "To use this article with AI, open a task with at least one message. In its header, choose MuseCanto, then Use in this task.",
-          )}
-        </p>
       )}
       {kind === "overview" && !current && !candidate && !data.pending && (
         <Empty icon={FileText}>{t("This task has no article yet.")}</Empty>

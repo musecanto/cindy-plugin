@@ -34,7 +34,7 @@ function rpcReply(body, id) {
   return reply.result;
 }
 
-async function connect(callId, expectedAccountId) {
+async function activeAccount(expectedAccountId) {
   const accountResponse = await fetch("/oauth");
   if (!accountResponse.ok) throw new Error(t("Could not load the Cindy account settings."));
   const secrets = await accountResponse.json();
@@ -45,11 +45,15 @@ async function connect(callId, expectedAccountId) {
     throw new Error(t("The default account has changed. Refresh the account details."));
   if (account?.status !== "connected")
     throw new Error(t("Connect your MuseCanto account in the plugin settings first."));
+  return account.id;
+}
+
+async function connect(callId, accountId) {
   async function request(method, params, notify = false) {
     const id = crypto.randomUUID();
     const response = await cindy.fetch({
       ...(callId && { callId }),
-      authAccount: account.id,
+      authAccount: accountId,
       url: endpoint,
       method: "POST",
       headers: {
@@ -82,7 +86,7 @@ async function connect(callId, expectedAccountId) {
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.7.0" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.9.0" },
   });
   if (init.protocolVersion !== protocol)
     throw new Error(t("This MuseCanto MCP protocol version is unsupported."));
@@ -158,7 +162,7 @@ if (typeof BroadcastChannel !== "undefined") {
     if (requests.has(data.id)) return;
     requests.add(data.id);
     try {
-      const call = await connect(undefined, data.accountId);
+      const call = await connect(undefined, await activeAccount(data.accountId));
       const identity = await call("whoami", {});
       const profile = {
         user: identity.user,
@@ -176,6 +180,135 @@ if (typeof BroadcastChannel !== "undefined") {
       requests.delete(data.id);
     }
   });
+}
+
+// Keep only picker metadata in memory. A completion has a two-second deadline
+// and must not queue behind a long read or save in the same task.
+const suggestionLifetime = 5 * 60 * 1000;
+let recentPage, preferred;
+function articleRows(accountId, userId, organizationSlug, items, books = []) {
+  return items.filter((item) => item.type === "document" && item.id).map((item) => ({
+    accountId, userId, organizationSlug, documentId: item.id,
+    name: item.name,
+    updatedAt: item.updatedAt,
+    book: books.find((book) => book.id === item.bookId)?.name || item.bookSlug,
+  }));
+}
+
+function currentSuggestions(accountId) {
+  const valid = (entry) => entry?.accountId === accountId && entry.expires > Date.now();
+  if (!valid(preferred)) preferred = undefined;
+  if (!valid(recentPage)) recentPage = undefined;
+  return [...(preferred ? [preferred] : []), ...(recentPage?.rows || [])];
+}
+
+// Cindy inserts plain text for @ completions. Keep opaque codes stable across
+// restarts without putting account IDs or article bodies into the message.
+const codesKey = "musecanto.mentionCodes";
+function completionItems(rows, prefix = "") {
+  if (!rows.length) return [];
+  const codes = new Map(JSON.parse(localStorage.getItem(codesKey) || "[]"));
+  const byTarget = new Map([...codes].map(([code, target]) => [target, code]));
+  const items = [];
+  const labels = new Map();
+  const clean = (s, max) => {
+    const text = (s || "").replace(/[\s\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu, " ").trim();
+    return text.length <= max ? text : text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, "") + "…";
+  };
+  for (const row of rows) {
+    const target = JSON.stringify([row.userId, row.organizationSlug, row.documentId]);
+    let id = byTarget.get(target);
+    if (!id) {
+      do {
+        id = "mc-" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+      } while (codes.has(id));
+    }
+    if (items.some((item) => item.id === id)) continue;
+    codes.delete(id);
+    codes.set(id, target);
+    byTarget.set(target, id);
+    const title = clean(row.name, 108) || t("Article");
+    // Cindy scores the visible label with the plugin name appended. Long fuzzy
+    // matches can score below zero and disappear from the menu.
+    const location = clean([row.book, row.organizationSlug].filter(Boolean).join(" · "), 20);
+    const label = prefix + clean(title, 38) + " · " + location;
+    const safeTitle = title.replaceAll("[", "［").replaceAll("]", "］");
+    const item = { id, label, insertText: "@MuseCanto《" + safeTitle + "》[" + id + "] " };
+    items.push(item);
+    if (!labels.has(label)) labels.set(label, []);
+    labels.get(label).push({ item, date: row.updatedAt?.slice(0, 10) });
+    if (items.length === 8) break;
+  }
+  for (const group of labels.values()) {
+    if (group.length < 2) continue;
+    for (const { item, date } of group) {
+      const uniqueDate = date && group.filter((entry) => entry.date === date).length === 1;
+      item.label += " · " + (uniqueDate ? date : item.id.slice(-6));
+    }
+  }
+  localStorage.setItem(codesKey, JSON.stringify([...codes].slice(-2048)));
+  return items;
+}
+
+async function completeArticles({ args, callId }) {
+  const query = args.query;
+  if (args.trigger !== "@" || typeof query !== "string" || query.length > 203) return [];
+  const accountId = await activeAccount();
+  const rows = currentSuggestions(accountId);
+  const shortcut = /^mc$/i.test(query);
+  const prefix = shortcut ? "MC · " : "";
+  const search = /^mc[:：](.+)$/i.exec(query)?.[1]?.trim();
+  // Ordinary @ queries may be filenames or contacts. Never send them to the service.
+  if (!search && query && !shortcut) {
+    const keyword = query.toLowerCase();
+    return completionItems(rows.filter((row) => row.name?.toLowerCase().includes(keyword)));
+  }
+  if (!search && rows.length) {
+    // Cindy sorts nonempty queries. Offer just the chosen article for @mc.
+    return completionItems(shortcut && preferred ? [preferred] : rows, prefix);
+  }
+  const call = await connect(callId, accountId);
+  const identity = await call("whoami", {});
+  const userId = identity.user.id;
+  const selected = rows.find((row) => row.userId === userId)?.organizationSlug;
+  // Searching a recently opened workspace needs no second workspace listing.
+  // MuseCanto checks access on the search itself.
+  const organizationSlug = selected || (await workspaceProfile(call, identity)).defaultSlug;
+  if (!organizationSlug) return [];
+  const paging = { organizationSlug, offset: 0, limit: 10 };
+  let page, books;
+  if (search) page = await call("search_documents", { ...paging, query: search });
+  else {
+    books = (await call("list_books", { organizationSlug, offset: 0, limit: 1 })).items;
+    if (!books.length) return [];
+    page = await call("list_documents", { ...paging, bookId: books[0].id });
+  }
+  await activeAccount(accountId);
+  const results = articleRows(accountId, userId, organizationSlug, page.items, books);
+  if (!search && !recentPage)
+    recentPage = { accountId, userId, rows: results, expires: Date.now() + suggestionLifetime };
+  return completionItems(results, prefix);
+}
+
+// Resource IDs locate documents. Access still comes from the active OAuth connection.
+function referenceTarget(query) {
+  try {
+    const id = required(query, t("Article"), 256);
+    let parts;
+    if (id.startsWith("mc-")) {
+      const codes = new Map(JSON.parse(localStorage.getItem(codesKey) || "[]"));
+      parts = JSON.parse(codes.get(id));
+    } else {
+      const binary = atob(id.replaceAll("-", "+").replaceAll("_", "/"));
+      const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+      parts = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    }
+    if (!Array.isArray(parts) || parts.length !== 3) throw new Error();
+    const [userId, organizationSlug, documentId] = parts;
+    return { userId, organizationSlug, documentId };
+  } catch {
+    throw new Error(t("Invalid article reference. Insert it again from MuseCanto."));
+  }
 }
 
 function articleLocation(resource, organizationSlug) {
@@ -261,9 +394,20 @@ function pendingPreview(pending) {
 
 async function handle(msg, session, desk = false) {
   const args = msg.args;
-  const call = await connect(msg.callId);
+  const accountId = await activeAccount();
+  if (msg.tool === "prefer_article") {
+    const row = currentSuggestions(accountId).find((item) => item.userId === args.userId &&
+      item.organizationSlug === args.organizationSlug && item.documentId === args.documentId);
+    if (row) {
+      preferred = { ...row, expires: Date.now() + suggestionLifetime };
+      return { kind: "preferred" };
+    }
+  }
+  const call = await connect(msg.callId, accountId);
   const identity = await call("whoami", {});
   const userId = identity.user.id;
+  if (preferred?.userId !== userId) preferred = undefined;
+  if (recentPage?.userId !== userId) recentPage = undefined;
   const candidateKey = "musecanto.candidate." + userId;
   const deskKey = "musecanto.desk." + userId;
   if (args.userId && args.userId !== userId)
@@ -287,6 +431,12 @@ async function handle(msg, session, desk = false) {
         : book
           ? await call("list_documents", { ...paging, bookId: book.id })
           : { items: [], nextOffset: null };
+    if (!desk) {
+      recentPage = {
+        accountId, userId, expires: Date.now() + suggestionLifetime,
+        rows: articleRows(accountId, userId, slug, page.items, books),
+      };
+    }
     return {
       kind: "picker",
       userId,
@@ -304,17 +454,30 @@ async function handle(msg, session, desk = false) {
       items: page.items.filter((item) => item.type === "document"),
     };
   }
-  if (msg.tool === "read_article") {
-    const slug = required(args.organizationSlug, t("Workspace"));
+  if (msg.tool === "prefer_article") {
+    // A long preview or another picker may have displaced the original page.
     required(args.userId, t("Account"));
-    const resource = await readArticle(
-      call,
-      slug,
-      required(args.documentId, t("Article")),
-      "reader",
-    );
+    const slug = required(args.organizationSlug, t("Workspace"));
+    const resource = await readArticle(call, slug, required(args.documentId, t("Article")));
+    if (resource.id !== args.documentId)
+      throw new Error(t("The selected article has changed or is missing. Select it again."));
+    await activeAccount(accountId);
+    preferred = { ...articleRows(accountId, userId, slug, [resource])[0], expires: Date.now() + suggestionLifetime };
+    return { kind: "preferred" };
+  }
+  if (msg.tool === "read_article" || msg.tool === "resolve_article") {
+    const referenced = msg.tool === "resolve_article";
+    const target = referenced ? referenceTarget(args.query) : args;
+    if (required(target.userId, t("Account")) !== userId)
+      throw new Error(t("The account has changed. Reopen the article picker."));
+    const slug = required(target.organizationSlug, t("Workspace"));
+    const documentId = required(target.documentId, t("Article"));
+    const resource = await readArticle(call, slug, documentId, "reader");
+    if (resource.id !== documentId)
+      throw new Error(t("The selected article has changed or is missing. Select it again."));
     return {
-      kind: "reader",
+      kind: referenced ? "reference" : "reader",
+      ...(referenced && { userId, organizationSlug: slug }),
       article: articleLocation(resource, slug),
       markdown: resource.markdown,
     };
@@ -723,17 +886,44 @@ if (typeof BroadcastChannel !== "undefined") {
   });
 }
 
+// A task view fails before its page loads when there is no session. Keep the
+// global picker as the startup default and switch each mounted toolbar independently.
+function updatePickers(consumers = []) {
+  if (!cindy.ui?.updateContribution) return;
+  for (const { id, sessionId, clientId } of consumers) {
+    if (id !== "start-browse" && id !== "browse") continue;
+    const target = { sessionId: sessionId ?? null, ...(clientId && { clientId }) };
+    // Keep the global fallback when only one control fits the host's subscription limit.
+    const useTask = !!sessionId && cindy.ui.hasConsumers("browse", target);
+    const visible = id === "browse" ? useTask : !useTask;
+    cindy.ui.updateContribution(id, () => ({ visible }), target).catch(() => {});
+  }
+}
+
+let receivedConsumers = false;
 cindy.onHostMessage(async (msg) => {
+  if (msg.type === "ui-consumers") {
+    receivedConsumers = true;
+    updatePickers(msg.consumers);
+    return;
+  }
   if (msg.type === "host-context-changed") {
     setLocale(msg.context?.uiLocale ?? msg.context?.locale);
     return;
   }
   await localeReady;
   if (msg.type !== "tool-call") return;
+  if (msg.tool === "complete_articles") {
+    const items = await completeArticles(msg).catch(() => []);
+    return cindy.send({
+      type: "tool-result", callId: msg.callId, ok: true,
+      result: { structuredContent: { items }, content: [] },
+    });
+  }
   const session = msg.args?.session_context?.session_id;
   let result;
   try {
-    if (!session && !["article_picker", "remember_article", "read_article"].includes(msg.tool))
+    if (!session && !["article_picker", "prefer_article", "remember_article", "read_article"].includes(msg.tool))
       throw new Error(t("Send the first message, then open the article for this task."));
     const previous = tasks.get(session) || Promise.resolve();
     const operation = previous.catch(() => {}).then(() => handle(msg, session));
@@ -761,3 +951,11 @@ cindy.onHostMessage(async (msg) => {
     result,
   });
 });
+
+// On activation the composer may already be mounted. A live update takes
+// precedence over a slower initial handshake.
+cindy.ping?.()
+  .then(({ nativeUiConsumers }) => {
+    if (!receivedConsumers) updatePickers(nativeUiConsumers);
+  })
+  .catch(() => {});

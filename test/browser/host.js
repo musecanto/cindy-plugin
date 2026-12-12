@@ -4,6 +4,7 @@ const base = new URL("../../dist/plugin/", import.meta.url);
 const files = new Map([
   ["/settings", ["settings.html", "text/html"]],
   ["/picker", ["ui/page.html", "text/html"]],
+  ["/start-picker", ["ui/page.html", "text/html"]],
   ["/article", ["ui/page.html", "text/html"]],
   ["/desk", ["desk.html", "text/html"]],
   ["/theme.css", ["theme.css", "text/css"]],
@@ -142,7 +143,10 @@ class App {
       theme,
       locale,
       containerDimensions: { maxHeight: window.demo.maxHeight },
-      cindy: { source: { viewId: surface } },
+      cindy: {
+        source: { viewId: surface, sessionId: surface === "start-picker" ? null : "task" },
+        capabilities: window.demo.noDraft ? [] : ["draft"],
+      },
     };
   }
   async updateModelContext() {}
@@ -162,6 +166,24 @@ class App {
     }
     const article = d.article;
     switch (name) {
+      case "cindy.ui.draft": {
+        const reply = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+        const revision = String(d.revision || 1);
+        if (args.mode === "read") {
+          const json = JSON.stringify(d.draft || null);
+          const end = args.offset + 128000;
+          return reply({
+            revision,
+            chunk: json.slice(args.offset, end),
+            nextOffset: end < json.length ? end : null,
+          });
+        }
+        if (d.locked || args.mode !== "append" || !args.document) return { isError: true };
+        d.draft ??= { type: "doc", content: [] };
+        d.draft.content.push(...args.document.content);
+        d.revision = Number(revision) + 1;
+        return reply({ revision: String(d.revision) });
+      }
       case "article_picker":
         return {
           structuredContent: {
@@ -188,10 +210,25 @@ class App {
             query: args.query,
           },
         };
+      case "prefer_article":
+        return { structuredContent: { kind: "preferred" } };
       case "remember_article":
         return { structuredContent: { kind: "candidate", article, userId: "author" } };
+      case "bind_article":
       case "read_article":
-        return { structuredContent: { kind: "reader", article, markdown: d.markdown } };
+        return {
+          structuredContent: {
+            kind: name === "bind_article" ? "bound" : "reader",
+            userId: "author",
+            article: {
+              ...article,
+              id: args.documentId,
+              organizationSlug: args.organizationSlug,
+              name: d.stories?.[Number(args.documentId.split("-").at(-1))]?.[0] ?? article.name,
+            },
+            markdown: d.markdown,
+          },
+        };
       case "task_overview":
         return { structuredContent: { kind: "overview", article, userId: "author" } };
       case "reading_state":

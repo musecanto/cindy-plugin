@@ -23,23 +23,61 @@ test("the installed package contains every declared entry, view, locale and guid
     ...ui.resources.map((view) => view.file),
   ];
   for (const path of paths) assert.ok(existsSync(new URL(path, base)), path);
-  for (const [position, scope] of [
-    ["composer.toolbar", "global"],
-    ["session.header", "task"],
+  for (const [id, position, scope] of [
+    ["start-browse", "composer.toolbar", "global"],
+    ["browse", "composer.toolbar", "task"],
+    ["current", "session.header", "task"],
   ]) {
-    const contribution = manifest.mcpApps.host.contributions.find(
-      (item) => item.position === position,
-    );
+    const contribution = manifest.mcpApps.host.contributions.find((item) => item.id === id);
+    assert.equal(contribution.position, position);
+    if (position === "composer.toolbar") assert.equal(contribution.presentation, "popover");
     const view = manifest.mcpApps.host.views.find((item) => item.id === contribution.view);
     assert.equal(view.scope, scope);
     assert.ok(ui.resources.some((resource) => resource.uri === view.resourceUri));
   }
-  for (const name of ["bind_article", "confirm_save", "read_article"])
+  const completion = manifest.mcpApps.host.contributions.find((item) => item.position === "composer.completion");
+  assert.equal(completion.trigger, "@");
+  assert.equal(completion.tool, "complete_articles");
+  assert.equal(ui.tools.complete_articles.resourceUri, undefined);
+  for (const name of ["bind_article", "confirm_save", "read_article", "complete_articles", "prefer_article"])
     assert.deepEqual(ui.tools[name].visibility, ["app"]);
+  assert.deepEqual(manifest.mcpApps.host.capabilities, ["draft"]);
+  assert.deepEqual(ui.tools.resolve_article.visibility, ["model"]);
   const oauth = manifest.network.secrets[0].oauth;
   assert.equal(oauth.clientId, "https://musecanto.com/integrations/cindy-client.json");
   assert.equal(oauth.redirectPort, 43827);
   assert.ok(oauth.pkce);
+});
+
+test("one usable picker per composer before and after the first message", async () => {
+  const { views, contributions } = manifest.mcpApps.host;
+  const buttons = contributions.filter((item) => item.position === "composer.toolbar");
+  assert.equal(manifest.launch, "resident");
+  const interests = (sessionId) => buttons.map(({ id }) => ({ id, sessionId }));
+  const visible = (sessionId, controls) =>
+    buttons.filter((button) => {
+      const last = controls.findLast((c) => c.sessionId === sessionId && c.id === button.id);
+      return last?.visible ?? button.visible ?? true;
+    }).map((button) => views.find((v) => v.id === button.view).scope);
+  assert.deepEqual(visible(null, []), ["global"]);
+  const f = fixture([...interests(null), ...interests("existing")]);
+  await new Promise(setImmediate);
+  assert.deepEqual(visible(null, f.controls), ["global"]);
+  assert.deepEqual(visible("existing", f.controls), ["task"]);
+  await f.updateConsumers([...interests("new"), { id: "current", sessionId: "new" }]);
+  assert.deepEqual(visible("new", f.controls), ["task"]);
+  await f.updateConsumers([{ id: "start-browse", sessionId: "partial" }]);
+  assert.deepEqual(visible("partial", f.controls), ["global"]);
+  assert.ok(f.controls.every((c) => c.id !== "current"));
+  assert.equal(f.storage.size, 0);
+  assert.equal(f.writes.length, 0);
+});
+
+test("live toolbar changes take precedence over a late startup snapshot", async () => {
+  const f = fixture([{ id: "browse", sessionId: "old" }]);
+  await f.updateConsumers([{ id: "start-browse", sessionId: null }]);
+  await new Promise(setImmediate);
+  assert.deepEqual(f.controls, [{ id: "start-browse", sessionId: null, visible: true }]);
 });
 
 function keys(value, path = "") {

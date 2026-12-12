@@ -1,6 +1,12 @@
 {
   "name": "MuseCanto",
   "tools": {
+    "complete_articles": {
+      "description": "Suggest MuseCanto articles for Cindy’s @ menu."
+    },
+    "prefer_article": {
+      "description": "Prioritize an article in the @ menu for five minutes without changing the editing target."
+    },
     "article_picker": {
       "description": "Browse regular articles by library in the default workspace or search the entire workspace."
     },
@@ -9,6 +15,9 @@
     },
     "read_article": {
       "description": "Read an article in the Cindy viewer without binding it to a task."
+    },
+    "resolve_article": {
+      "description": "Read the latest referenced article. Pass the exact Resource ID or the entire mc- code inside @MuseCanto《title》[mc-…] without brackets as query. Ask the user to select the article in the result card before editing."
     },
     "libraries": {
       "description": "List libraries when the user specifies a destination. Use a returned ID or omit it for the workspace inbox."
@@ -122,5 +131,5 @@
     }
   },
   "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
-  "whenToUse": "Use when someone wants to find a MuseCanto article, start a draft, collect references, or save reviewed changes."
+  "whenToUse": "Use for MuseCanto articles, drafting, references and reviewed edits. For @MuseCanto text references, pass the bracketed mc- code to resolve_article as query."
 }

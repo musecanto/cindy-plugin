@@ -4,9 +4,9 @@
   "id": "musecanto",
   "name": "MuseCanto",
   "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
-  "whenToUse": "Use when someone wants to find a MuseCanto article, start a draft, collect references, or save reviewed changes.",
-  "version": "0.7.0",
-  "releaseNotes": "Sync EPUB progress, bookmarks and reading notes with MuseCanto. Merge earlier local notes per book, copy passages with their source and read over the Cindy background.",
+  "whenToUse": "Use for MuseCanto articles, drafting, references and reviewed edits. For @MuseCanto text references, pass the bracketed mc- code to resolve_article as query.",
+  "version": "0.9.0",
+  "releaseNotes": "Choose an article in Cindy’s @ menu to insert a text reference without pasting. In new chats, Insert highlights the chosen article for @mc. Existing tasks keep one-click title chips.",
   "mainView": {
     "title": "MuseCanto",
     "icon": "folder",
@@ -16,7 +16,7 @@
   },
   "entry": "main.js",
   "command": "musecanto",
-  "launch": "on-demand",
+  "launch": "resident",
   "icon": "icon.png",
   "sessionContext": true,
   "settingsHtml": "settings.html",
@@ -56,6 +56,33 @@
     ]
   },
   "tools": [
+    {
+      "name": "complete_articles",
+      "description": "Suggest MuseCanto articles for Cindy’s @ menu.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "trigger": { "type": "string", "enum": ["@"] },
+          "query": { "type": "string" }
+        },
+        "required": ["trigger", "query"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "prefer_article",
+      "description": "Prioritize an article in the @ menu for five minutes without changing the editing target.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "organizationSlug": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "documentId": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "userId": { "type": "string", "minLength": 1, "maxLength": 200 }
+        },
+        "required": ["organizationSlug", "documentId", "userId"],
+        "additionalProperties": false
+      }
+    },
     {
       "name": "article_picker",
       "description": "Browse regular articles by library in the default workspace or search the entire workspace.",
@@ -127,6 +154,18 @@
           "userId": { "type": "string", "minLength": 1, "maxLength": 200 }
         },
         "required": ["organizationSlug", "documentId", "userId"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "resolve_article",
+      "description": "Read the latest referenced article. Pass the exact Resource ID or the entire mc- code inside @MuseCanto《title》[mc-…] without brackets as query. Ask the user to select the article in the result card before editing.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": { "type": "string", "minLength": 1, "maxLength": 256 }
+        },
+        "required": ["query"],
         "additionalProperties": false
       }
     },
@@ -455,6 +494,8 @@
         }
       ],
       "tools": {
+        "complete_articles": { "visibility": ["app"] },
+        "prefer_article": { "visibility": ["app"] },
         "article_picker": {
           "visibility": [
             "app"
@@ -469,6 +510,10 @@
           "visibility": [
             "app"
           ]
+        },
+        "resolve_article": {
+          "resourceUri": "ui://musecanto/article",
+          "visibility": ["model"]
         },
         "dismiss_preview": {
           "visibility": [
@@ -542,12 +587,19 @@
       }
     },
     "host": {
+      "capabilities": ["draft"],
       "views": [
+        {
+          "id": "start-picker",
+          "title": "MuseCanto",
+          "resourceUri": "ui://musecanto/article",
+          "scope": "global"
+        },
         {
           "id": "picker",
           "title": "MuseCanto",
           "resourceUri": "ui://musecanto/article",
-          "scope": "global"
+          "scope": "task"
         },
         {
           "id": "article",
@@ -558,7 +610,22 @@
       ],
       "contributions": [
         {
+          "id": "article-mentions",
+          "title": "MuseCanto",
+          "position": "composer.completion",
+          "tool": "complete_articles",
+          "trigger": "@"
+        },
+        {
+          "id": "start-browse",
+          "title": "🪶 MuseCanto",
+          "presentation": "popover",
+          "position": "composer.toolbar",
+          "view": "start-picker"
+        },
+        {
           "id": "browse",
+          "visible": false,
           "title": "🪶 MuseCanto",
           "presentation": "popover",
           "position": "composer.toolbar",

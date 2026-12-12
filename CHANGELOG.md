@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.9.0
+
+- Open MuseCanto from the composer toolbar before sending your first message. Choose **Insert** in the picker or preview, then type `@mc` and select the article to insert a text reference. The shortcut remembers your choice for five minutes.
+- In an existing task, choose **Insert** to append a removable article chip. The new draft permission lets the plugin check for duplicates locally and preserve your input. Inserting a reference never sends a message or changes the editing target.
+- Match recent titles locally and use `@mc:keyword` for workspace searches. Resolve same-title articles by a local code and check access again when reading.
+- The plugin now stays loaded to switch toolbar actions as chats become tasks. The picker shows a centered spinner while loading.
+
+## 0.8.2
+
+- Replace **Select** with **Copy reference** in the new-chat picker and article preview. The button copies the formatted reference immediately and shows the paste shortcut. A keyboard fallback is available when the host cannot complete the copy command.
+
+## 0.8.1
+
+- Restore the toolbar popover in a new chat, where no task ID exists. Copy a reference into the first message. Existing tasks retain one-click insertion.
+- Keep the plugin resident to select the right toolbar action for each open composer without polling, reading drafts or contacting MuseCanto during the switch.
+
+## 0.8.0
+
+- Cite one or more articles from the picker or preview in an existing local task. Cindy draft access allows the plugin to check for duplicate references and append title chips without sending a message.
+- Read referenced articles with the connected account. Choose the editing target separately on the result card or in the task header. The desk still supports keeping a candidate before a task exists.
+- Center a single loading spinner in the picker and keep the citation action readable on narrow screens.
+
 ## 0.7.0
 
 - Sync EPUB progress, bookmarks, highlights and saved notes with the web reader. Merge previous local records per book and retry interrupted saves.

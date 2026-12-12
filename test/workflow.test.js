@@ -3,7 +3,103 @@ import { describe, it } from "node:test";
 import { fixture } from "./fixture.js";
 
 const draft = { organizationSlug: "team", name: "Draft", markdown: "New body" };
+describe("Cindy @ references", () => {
+  const suggestions = async (f, query = "") =>
+    (await f.call("complete_articles", { trigger: "@", query }, "")).structuredContent.items;
+  const article = (id, name) => ({ type: "document", id, name, bookId: "inbox" });
+  const target = { userId: "author", organizationSlug: "team", documentId: "second" };
+
+  it("prefers the chosen row without a task or network, resolves its code after restart and checks accounts", async () => {
+    const f = fixture();
+    f.options.articles = [article("first", "同名"), article("second", "同名")];
+    await f.call("article_picker", { organizationSlug: "team" }, "");
+    f.requests.length = 0;
+    const initial = await suggestions(f);
+    assert.equal(initial.length, 2);
+    assert.notEqual(initial[0].label, initial[1].label);
+    assert.notEqual(initial[0].id, initial[1].id);
+    assert.equal((await f.call("prefer_article", target, "")).structuredContent.kind, "preferred");
+    assert.equal((await suggestions(f))[0].id, initial[1].id);
+    const only = await suggestions(f, "mc");
+    assert.equal(only.length, 1);
+    assert.equal(only[0].id, initial[1].id);
+    assert.match(only[0].label, /^MC · 同名/);
+    assert.deepEqual(f.requests, []);
+    const [, query] = only[0].insertText.match(/^@MuseCanto《同名》\[(mc-[a-f0-9]+)\] $/);
+    assert.doesNotMatch(JSON.stringify([...f.storage]), /同名|Old text|candidate|binding/);
+    f.options.now += 5 * 60 * 1000;
+    assert.equal((await suggestions(f, "mc")).length, 2);
+    f.boot();
+    f.options.articles[1].name = "改名后";
+    f.options.write = false;
+    assert.partialDeepStrictEqual((await f.call("resolve_article", { query })).structuredContent, {
+      kind: "reference", article: { id: "second", name: "改名后", organizationSlug: "team" },
+    });
+    f.options.userId = "other";
+    assert.match((await f.call("resolve_article", { query })).content[0].text, /account has changed/);
+    f.storage.clear();
+    assert.match((await f.call("resolve_article", { query })).content[0].text, /Invalid article reference/);
+    assert.deepEqual(f.writes, []);
+  });
+
+  it("filters ordinary queries locally, limits results and sends only explicit searches upstream", async () => {
+    const f = fixture();
+    f.options.articles = [
+      { type: "folder", name: "Folder", id: "directory" },
+      article("one", "Alpha\n" + "长".repeat(300)), article("one", "Duplicate"),
+      ...Array.from({ length: 10 }, (_, i) => article(String(i), "Draft " + i)),
+    ];
+    assert.deepEqual(await suggestions(f, "private-file"), []);
+    assert.equal(f.requests.length, 0);
+    const recent = await suggestions(f);
+    assert.equal(recent.length, 8);
+    assert.ok(recent.every((item) => item.label.length <= 200 && item.id.length <= 64));
+    assert.doesNotMatch(JSON.stringify(recent), /Duplicate|Folder/);
+    assert.doesNotMatch(recent[0].insertText, /[\r\n]/);
+    f.requests.length = 0;
+    assert.deepEqual(await suggestions(f, "ALPHA"), recent.slice(0, 1));
+    assert.deepEqual(await suggestions(f, "some-contact"), []);
+    assert.equal(f.requests.length, 0);
+    await suggestions(f, "mc:春天");
+    assert.partialDeepStrictEqual(f.requests.at(-1).params, {
+      name: "search_documents", arguments: { query: "春天", organizationSlug: "personal" },
+    });
+  });
+
+  it("silently drops unavailable or switched accounts and refuses an invalid choice", async () => {
+    const f = fixture();
+    await f.call("article_picker", {}, "");
+    assert.ok((await f.call("prefer_article", target, "")).isError);
+    f.options.disconnected = true;
+    assert.deepEqual(await suggestions(f), []);
+    f.options.disconnected = false;
+    f.options.accountId = "another";
+    f.options.userId = "other";
+    f.options.articles = [article("other", "Another article")];
+    assert.deepEqual(await suggestions(f, "draft"), []);
+    assert.match((await suggestions(f, "mc"))[0].label, /Another article/);
+    assert.equal((await f.call("prefer_article", target, "")).isError, true);
+  });
+});
+
 describe("Cindy article workflow", () => {
+  it("resolves a reference read-only without replacing the editing target or pending work", async () => {
+    const f = fixture();
+    await f.call("bind_article", { userId: "author", organizationSlug: "team", documentId: "doc" });
+    await f.call("propose_article", draft);
+    const before = [...f.storage];
+    f.options.write = false;
+    const query = Buffer.from(JSON.stringify(["author", "个人", "doc"])).toString("base64url");
+    const result = await f.call("resolve_article", { query });
+    assert.partialDeepStrictEqual(result.structuredContent, {
+      kind: "reference", article: { id: "doc", organizationSlug: "个人" }, markdown: "Old text",
+    });
+    assert.ok((await f.call("resolve_article", { query: "bad" })).isError);
+    f.options.userId = "other";
+    assert.match((await f.call("resolve_article", { query })).content[0].text, /account has changed/);
+    assert.deepEqual([...f.storage], before);
+    assert.deepEqual(f.writes, []);
+  });
   it("binds reading writes to the desk account, workspace and material", async () => {
     const f = fixture();
     const target = { userId: "author", organizationSlug: "team", materialId: "epub" };

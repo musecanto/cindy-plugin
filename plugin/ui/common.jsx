@@ -8,13 +8,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Inbox,
-  Feather,
+  LoaderCircle,
   Search,
   X,
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./components/select";
 import { Button } from "./components/button";
-import { Skeleton } from "./components/skeleton";
 import { Input } from "./components/input";
 import { t, locale } from "../../i18n/runtime.js";
 
@@ -61,13 +60,7 @@ export function Notice({ busy, error, clear, initial }) {
   if (initial)
     return (
       <div role="status" className="loading" aria-label={t("Loading…")}>
-        <span className="loading-mark">
-          <Feather size={19} />
-        </span>
-        <div className="loading-lines" aria-hidden="true">
-          <Skeleton />
-          <Skeleton />
-        </div>
+        <LoaderCircle size={22} aria-hidden="true" />
       </div>
     );
   return <div className="progress" role="status" aria-label={t("Loading…")} />;

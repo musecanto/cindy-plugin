@@ -6,9 +6,11 @@ import { runInNewContext } from "node:vm";
 const runtime = readFileSync(new URL("../dist/plugin/main.js", import.meta.url), "utf8");
 
 /** An isolated host and public MCP wire fixture. All state belongs to one test. */
-export function fixture() {
+export function fixture(consumers = []) {
   const storage = new Map();
+  const requests = [];
   const writes = [];
+  const controls = [];
   const channels = new Map();
   const callbacks = new Map();
   class Channel {
@@ -26,6 +28,8 @@ export function fixture() {
     }
   }
   const options = {
+    accountId: "host-account",
+    now: Date.now(),
     userId: "author",
     write: true,
     personal: true,
@@ -83,12 +87,13 @@ export function fixture() {
         return { resource: { id: "note", title: "Field notes", text: "Excerpt" } };
       case "list_documents":
       case "search_documents":
-        return { items: [article], nextOffset: null };
+        return { items: options.articles || [article], nextOffset: null };
       case "get_document": {
         const end = input.offset + input.length;
         return {
           resource: {
             ...article,
+            ...options.articles?.find((item) => item.id === input.documentId),
             version: options.changedDuringRead && input.offset ? 4 : 3,
             markdown: options.body.slice(input.offset, end),
             totalLength: options.body.length,
@@ -111,10 +116,11 @@ export function fixture() {
     }
   }
   async function transport(request) {
-    assert.equal(request.authAccount, "host-account");
+    assert.equal(request.authAccount, options.accountId);
     assert.equal(request.url, "https://mcp.musecanto.com/mcp");
     assert.equal(request.method, "POST");
     const { method, params, id } = JSON.parse(request.body);
+    requests.push({ method, params });
     if (method === "notifications/initialized") return { ok: true, status: 202 };
     let result;
     if (method === "initialize") result = { protocolVersion: params.protocolVersion };
@@ -140,7 +146,12 @@ export function fixture() {
   }
   function boot() {
     runInNewContext(runtime, {
+      Date: class extends Date {
+        static now() { return options.now; }
+      },
       BroadcastChannel: Channel,
+      atob,
+      TextDecoder,
       URL,
       crypto: { randomUUID },
       localStorage: {
@@ -153,11 +164,20 @@ export function fixture() {
         return Response.json([
           {
             key: "account",
-            accounts: [{ id: "host-account", status: "connected", isDefault: true }],
+            accounts: [{ id: options.accountId, status: options.disconnected ? "offline" : "connected", isDefault: true }],
           },
         ]);
       },
       cindy: {
+        ping: async () => ({ ok: true, nativeUiConsumers: consumers }),
+        ui: {
+          hasConsumers: (id, target) => consumers.some((c) =>
+            c.id === id && c.sessionId === target.sessionId && c.clientId === target.clientId),
+          updateContribution: async (id, build, target) => {
+            controls.push(structuredClone({ id, ...build(), ...target }));
+            return { ok: true, observed: true };
+          },
+        },
         onHostMessage: (fn) => {
           receive = fn;
         },
@@ -172,7 +192,13 @@ export function fixture() {
   boot();
   return {
     storage,
+    requests,
     writes,
+    controls,
+    updateConsumers(next) {
+      consumers = next;
+      return receive({ type: "ui-consumers", consumers });
+    },
     options,
     boot,
     desk: (tool, args = {}) =>

@@ -161,8 +161,7 @@ svg {
 .story footer,
 .notice,
 .account,
-.brand,
-.loading {
+.brand {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -305,40 +304,17 @@ svg {
   color: var(--brand);
 }
 .loading {
-  padding: 13px 6px;
-  gap: 14px;
-  min-height: 74px;
-}
-.loading-mark {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
+  min-height: 74px;
   color: var(--brand);
-  background: var(--tint);
 }
-.loading-lines {
-  flex: 1;
-  max-width: 340px;
-  display: grid;
-  gap: 10px;
+.loading svg {
+  animation: loading-spin 0.85s linear infinite;
 }
-.loading-lines [data-slot="skeleton"] {
-  height: 8px;
-  width: 72%;
-  background: linear-gradient(100deg, var(--hover) 25%, var(--stroke) 50%, var(--hover) 75%) 100%
-    0/250% 100%;
-  animation: loading-shine 1.65s ease-in-out infinite;
-}
-.loading-lines [data-slot="skeleton"]:last-child {
-  width: 46%;
-  height: 6px;
-  animation-delay: 0.13s;
-}
-@keyframes loading-shine {
+@keyframes loading-spin {
   to {
-    background-position: -70% 0;
+    transform: rotate(1turn);
   }
 }
 .notice {
@@ -1128,15 +1104,68 @@ svg {
   margin: 3px 0 0;
   font-size: 12px;
 }
-.quick .result .choose {
+.quick .cite {
   height: 32px;
-  width: 32px;
+  min-width: 72px;
+  font-size: 13px;
+  padding-inline: 9px;
+  gap: 4px;
   justify-self: end;
   border-radius: 9px;
 }
-.quick .result .choose:hover {
+.quick .cite:hover {
   background: var(--brand);
   color: var(--on-brand);
+}
+.quick .cite[data-added="true"] {
+  background: color-mix(in srgb, var(--green) 12%, var(--canvas));
+  color: var(--green);
+}
+.quick .cite[data-guiding="true"] {
+  box-shadow: inset 0 0 0 1px var(--brand);
+}
+.mention-guide {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 8px 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--brand) 22%, var(--card));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--tint) 55%, var(--card));
+  box-shadow: 0 -5px 10px var(--canvas);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.mention-guide > svg {
+  color: var(--brand);
+  margin-top: 2px;
+}
+.mention-guide button {
+  margin-top: -5px;
+  color: var(--sub);
+}
+.mention-guide p {
+  margin: 4px 0;
+  color: var(--body);
+}
+.mention-guide kbd {
+  background: var(--card);
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  color: var(--brand);
+  padding: 0 4px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.guide-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--brand);
 }
 .quick .pages {
   margin: 10px 0;
@@ -1155,10 +1184,19 @@ svg {
   min-width: 32px;
   padding-inline: 6px;
 }
+.quick .reading-bar .cite {
+  width: auto;
+  white-space: nowrap;
+  padding-inline: 9px;
+}
 .quick:has(.loading) {
   padding-block: 6px;
 }
 .quick .error {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: color-mix(in srgb, var(--red) 9%, var(--card));
   margin: 0 0 10px;
   padding: 8px;
   font-size: 12px;
