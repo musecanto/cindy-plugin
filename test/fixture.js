@@ -69,20 +69,26 @@ export function fixture(consumers = []) {
       case "get_book":
         return { resource: { id: "inbox", name: "Inbox" } };
       case "list_reference_materials":
+        if (options.epub) return {
+          items: [{ id: "epub", kind: "epub", epubName: "example.epub", updatedAt: options.updatedAt }],
+          nextOffset: null,
+        };
         return { items: [{ id: "note", title: "Field notes" }], nextOffset: null };
       case "get_reference_reading":
-        return { position: null, revision: 0, notes: [], marks: [] };
+        return options.reading ?? { position: null, revision: 0, notes: [], marks: [] };
       case "update_reference_reading":
         writes.push({ tool: name, input });
         return { applied: true, revision: 1 };
-      case "read_reference_epub":
+      case "read_reference_epub": {
+        const bytes = options.epub ?? Buffer.from("example");
         return {
           offset: input.offset,
-          size: 7,
-          data: Buffer.from("example")
-            .subarray(input.offset, input.offset + 3)
+          size: bytes.length,
+          data: bytes
+            .subarray(input.offset, input.offset + (options.chunkSize ?? 3))
             .toString("base64"),
         };
+      }
       case "get_reference_material":
         return { resource: { id: "note", title: "Field notes", text: "Excerpt" } };
       case "list_documents":
@@ -121,6 +127,8 @@ export function fixture(consumers = []) {
     assert.equal(request.method, "POST");
     const { method, params, id } = JSON.parse(request.body);
     requests.push({ method, params });
+    if (options.beforeRequest) await options.beforeRequest(method, params);
+    if (options.accessDenied) return { ok: false, status: 403 };
     if (method === "notifications/initialized") return { ok: true, status: 202 };
     let result;
     if (method === "initialize") result = { protocolVersion: params.protocolVersion };
@@ -150,6 +158,8 @@ export function fixture(consumers = []) {
         static now() { return options.now; }
       },
       BroadcastChannel: Channel,
+      setTimeout: (callback, ms) => setTimeout(callback, ms).unref(),
+      clearTimeout,
       atob,
       TextDecoder,
       URL,

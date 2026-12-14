@@ -67,8 +67,9 @@ export function Manuscript({ text, raw }) {
     </div>
   );
 }
-export function Reader({ data, open, keep, action, busy, back, workspace, library }) {
-  const [raw, setRaw] = useState(false);
+export function Reader({ data, open, keep, action, busy, back, workspace, library, onRawChange }) {
+  const [localRaw, setLocalRaw] = useState(false);
+  const raw = onRawChange ? !!data.raw : localRaw;
   const { article } = data;
   const revision = article.version != null && t("Revision {version}", { version: article.version });
   return (
@@ -84,7 +85,7 @@ export function Reader({ data, open, keep, action, busy, back, workspace, librar
           <IconButton
             label={raw ? t("Reading view") : t("Markdown source")}
             aria-pressed={raw}
-            onClick={() => setRaw(!raw)}
+            onClick={() => (onRawChange ?? setLocalRaw)(!raw)}
           >
             {raw ? <BookOpen /> : <CodeXml />}
           </IconButton>

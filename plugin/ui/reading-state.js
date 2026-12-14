@@ -82,7 +82,7 @@ export function retainExcerpt(scope, proposal) {
 }
 // A separate checkpoint records what this device last received. Old journals
 // have no checkpoint and require an explicit merge before the first upload.
-export async function openJournal(key, workspace) {
+export async function openJournal(key, workspace, resume = false, onAccessLost) {
   const saved = position(key),
     notes = annotations(key);
   const cached = {
@@ -95,7 +95,18 @@ export async function openJournal(key, workspace) {
   };
   const checkpoint = read(key + ".checkpoint", null);
   const legacy = !checkpoint && (notes.length || cached.marks.length || cached.position);
-  const remote = await workspace.read().catch(() => null);
+  const readRemote = async () => {
+    try {
+      return await workspace.read();
+    } catch (error) {
+      if (error.resetDesk) onAccessLost?.(error);
+      throw error;
+    }
+  };
+  const remote = resume ? null : await readRemote().catch((error) => {
+    if (error.resetDesk) throw error;
+    return null;
+  });
   let consentRequired = !!legacy;
   let base = checkpoint?.base || emptyReading(),
     local = cached,
@@ -109,7 +120,7 @@ export async function openJournal(key, workspace) {
   } else if (legacy) {
     status = "merge";
   } else if (!remote) {
-    status = "offline";
+    status = resume ? "saving" : "offline";
     if (checkpoint && !checkpoint.dirty) base = { ...cached, revision: checkpoint.revision };
   } else {
     if (checkpoint?.dirty) {
@@ -143,7 +154,7 @@ export async function openJournal(key, workspace) {
     {
       ...workspace,
       read: async () => {
-        const remote = await workspace.read();
+        const remote = await readRemote();
         consentRequired = false;
         return remote;
       },
@@ -160,7 +171,16 @@ export async function openJournal(key, workspace) {
       throw new Error(t("Local save failed. Keep this page open."));
     }
   }
-  return { ...channel, needsConsent: () => consentRequired };
+  return {
+    ...channel,
+    needsConsent: () => consentRequired,
+    // Start only after BookReader subscribes, so a fast pull cannot be missed.
+    resume: resume && (() => {
+      if (workspace.canSync && !consentRequired) return channel.flush(true);
+      // Local and legacy notes must never upload implicitly.
+      return readRemote().catch(() => {});
+    }),
+  };
 }
 export function cardReading(key, item) {
   const saved = position(key),

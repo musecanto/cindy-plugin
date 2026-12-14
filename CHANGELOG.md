@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.9.4
+
+Highlights since the last GitHub release (v0.9.0)
+
+- Return to the same workspace, search, article, draft preview or reading position after switching Cindy pages. The desk reuses recent results and refreshes older ones in place.
+- Reopen the composer picker without repeating recent requests. Each task remembers its own page and search. Background updates add, rename and remove articles while preserving your input.
+- Reopen the last EPUB from memory for up to five minutes and sync reading progress in the background. Changing accounts or losing access clears cached content.
+- Show the embedded EPUB cover as soon as it is available while opening a book. If the cover is missing or unreadable, keep the title and progress without a placeholder icon. The reader makes no external image requests.
+- Keep the picker height stable while loading, center the desk spinner and fix the missing MuseCanto toolbar icon on Windows.
+
+## 0.9.3
+
+- Keep one completed EPUB in memory for up to five minutes. Reopen at the local reading position and synchronize the journal in the background. Retry downloads the book again.
+- Restore the last composer picker page per task, including the submitted query and library. On return, reuse recent results for 30 seconds, then refresh the visible page in place. Discard removed articles and preserve the search input and unchanged rows.
+- Drop cached content on account changes or access loss. The cache adds no persistent files or permissions.
+
+## 0.9.2
+
+- Center the desk spinner in the window and skip the loading screen on quick returns. Keep the composer picker at the same height while loading and browsing within Cindy’s available space.
+- Reuse the last desk page, article and references in memory for 30 seconds. For up to five minutes, show previous results while refreshing in the background. Check the connected account before reuse and clear the cache on saves or access loss.
+- Preserve the current location on manual refresh. Keep late background responses from overwriting newer navigation.
+
+## 0.9.1
+
+- Restore desk navigation, submitted searches, reading positions and draft previews after switching Cindy pages. Check the current account and workspace access before resuming.
+- Replace the missing feather emoji in both composer buttons with a Windows-compatible pencil symbol.
+
 ## 0.9.0
 
 - Open MuseCanto from the composer toolbar before sending your first message. Choose **Insert** in the picker or preview, then type `@mc` and select the article to insert a text reference. The shortcut remembers your choice for five minutes.

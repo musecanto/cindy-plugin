@@ -5,8 +5,8 @@
   "name": "MuseCanto",
   "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
   "whenToUse": "Use for MuseCanto articles, drafting, references and reviewed edits. For @MuseCanto text references, pass the bracketed mc- code to resolve_article as query.",
-  "version": "0.9.0",
-  "releaseNotes": "Choose an article in Cindy’s @ menu to insert a text reference without pasting. In new chats, Insert highlights the chosen article for @mc. Existing tasks keep one-click title chips.",
+  "version": "0.9.4",
+  "releaseNotes": "Show the book’s embedded cover while opening an EPUB. Books without a usable cover show only the title and loading progress.",
   "mainView": {
     "title": "MuseCanto",
     "icon": "folder",
@@ -89,6 +89,10 @@
       "parameters": {
         "type": "object",
         "properties": {
+          "cache": {
+            "type": "string",
+            "enum": ["resume", "refresh", "select"]
+          },
           "userId": {
             "type": "string",
             "minLength": 1
@@ -618,7 +622,7 @@
         },
         {
           "id": "start-browse",
-          "title": "🪶 MuseCanto",
+          "title": "✎ MuseCanto",
           "presentation": "popover",
           "position": "composer.toolbar",
           "view": "start-picker"
@@ -626,7 +630,7 @@
         {
           "id": "browse",
           "visible": false,
-          "title": "🪶 MuseCanto",
+          "title": "✎ MuseCanto",
           "presentation": "popover",
           "position": "composer.toolbar",
           "view": "picker"

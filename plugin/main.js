@@ -3,6 +3,81 @@ const endpoint = "https://mcp.musecanto.com/mcp";
 const protocol = "2025-11-25";
 const replayWindow = 24 * 60 * 60 * 1000;
 const tasks = new Map();
+const deskFreshMs = 30_000;
+const deskExpiryMs = 5 * 60_000;
+let deskCache, expiryTimer;
+const pickers = new Map();
+let epubCache, epubTimer;
+
+function clearBook() {
+  epubCache = undefined;
+  if (epubTimer != null) clearTimeout(epubTimer);
+  epubTimer = undefined;
+}
+
+function sameBook(accountId, args) {
+  const book = epubCache;
+  if (!book) return false;
+  const age = Date.now() - book.time;
+  if (age < 0 || age >= deskExpiryMs) {
+    clearBook();
+    return false;
+  }
+  return book.accountId === accountId && book.userId === args.userId &&
+    book.organizationSlug === args.organizationSlug && book.materialId === args.materialId &&
+    book.version === args.version;
+}
+
+// Keep just one compressed book. Each batch must continue the same download;
+// a partial or interrupted transfer can never be served as a complete book.
+function rememberBook(accountId, args, chunks) {
+  if (args.offset === 0) {
+    clearBook();
+    const { userId, organizationSlug, materialId, version, downloadId } = args;
+    epubCache = {
+      accountId, userId, organizationSlug, materialId, version, downloadId,
+      size: chunks[0].size, offset: 0, time: Date.now(), chunks: [],
+    };
+    epubTimer = setTimeout(clearBook, deskExpiryMs);
+  }
+  if (!sameBook(accountId, args) || args.downloadId !== epubCache.downloadId) return;
+  for (const chunk of chunks) {
+    if (epubCache.offset !== chunk.offset || epubCache.size !== chunk.size) {
+      clearBook();
+      return;
+    }
+    epubCache.chunks.push(chunk);
+    epubCache.offset += chunkLength(chunk.data);
+  }
+}
+
+function chunkLength(data) {
+  return (data.length / 4) * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
+}
+
+function forgetPicker(session) {
+  const entry = pickers.get(session);
+  if (entry) clearTimeout(entry.timer);
+  pickers.delete(session);
+}
+
+function clearResults() {
+  clearDesk();
+  clearBook();
+  for (const session of pickers.keys()) forgetPicker(session);
+  recentPage = preferred = undefined;
+}
+
+function clearDesk() {
+  deskCache = undefined;
+  if (expiryTimer != null) clearTimeout(expiryTimer);
+  expiryTimer = undefined;
+}
+
+function accessError(message) {
+  clearResults();
+  return Object.assign(new Error(message), { resetDesk: true });
+}
 
 function required(value, name, max = 200) {
   if (typeof value !== "string" || !value.trim() || value.length > max) {
@@ -41,10 +116,12 @@ async function activeAccount(expectedAccountId) {
   const account = secrets
     .find((item) => item.key === "account")
     ?.accounts.find((item) => item.isDefault);
+  if (account?.scopeStale || [deskCache, epubCache, ...pickers.values(), recentPage, preferred]
+    .some((entry) => entry && entry.accountId !== account?.id)) clearResults();
   if (expectedAccountId && expectedAccountId !== account?.id)
-    throw new Error(t("The default account has changed. Refresh the account details."));
+    throw accessError(t("The default account has changed. Refresh the account details."));
   if (account?.status !== "connected")
-    throw new Error(t("Connect your MuseCanto account in the plugin settings first."));
+    throw accessError(t("Connect your MuseCanto account in the plugin settings first."));
   return account.id;
 }
 
@@ -68,12 +145,12 @@ async function connect(callId, accountId) {
         params,
       }),
     });
+    if (response.status === 401)
+      throw accessError(t("Your authorization has expired. Reconnect to MuseCanto."));
+    if (response.status === 403)
+      throw accessError(t("Access denied. Check your permissions and workspace membership."));
     if (!response.ok)
       throw new Error(response.message || t("Could not connect to MuseCanto. Try again."));
-    if (response.status === 401)
-      throw new Error(t("Your authorization has expired. Reconnect to MuseCanto."));
-    if (response.status === 403)
-      throw new Error(t("Access denied. Check your permissions and workspace membership."));
     if (response.truncated || response.status < 200 || response.status >= 300)
       throw new Error(
         t(
@@ -86,7 +163,7 @@ async function connect(callId, accountId) {
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.9.0" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.9.4" },
   });
   if (init.protocolVersion !== protocol)
     throw new Error(t("This MuseCanto MCP protocol version is unsupported."));
@@ -116,6 +193,14 @@ async function connect(callId, accountId) {
           .join(" · "),
       );
       error.code = detail?.code;
+      if (error.code === "RESOURCE_NOT_FOUND") {
+        clearResults();
+        error.missing = true;
+      }
+      if (["organization:error.cannotAccess", "MCP_READ_NOT_ALLOWED"].includes(error.code)) {
+        clearResults();
+        error.resetDesk = true;
+      }
       error.definitive = Boolean(
         detail?.code &&
         !["INTERNAL_ERROR", "OPERATION_FAILED", "EXECUTION_TIMEOUT"].includes(detail.code),
@@ -140,6 +225,13 @@ async function listAll(call, tool, args = {}) {
   }
 }
 
+async function currentIdentity(call) {
+  const identity = await call("whoami", {});
+  if ([deskCache?.picker, epubCache, ...pickers.values(), recentPage, preferred]
+    .some((entry) => entry && entry.userId !== identity.user.id)) clearResults();
+  return identity;
+}
+
 async function workspaceProfile(call, identity) {
   const organizations = (await listAll(call, "list_organizations")).filter((item) => item.canRead);
   const preferred = localStorage.getItem("musecanto.workspace." + identity.user.id);
@@ -148,6 +240,77 @@ async function workspaceProfile(call, identity) {
     organizations.find((org) => org.isPersonal) ||
     (organizations.length === 1 ? organizations[0] : null);
   return { organizations, defaultSlug: selected?.slug ?? null };
+}
+
+// Only restore locations that belong to this user's readable workspaces.
+function deskLocation(userId, profile) {
+  try {
+    const saved = JSON.parse(localStorage.getItem("musecanto.navigation." + userId));
+    if (
+      saved?.defaultSlug === profile.defaultSlug &&
+      profile.organizations.some((org) => org.slug === saved.organizationSlug) &&
+      ["articles", "stars", "refs"].includes(saved.tab) &&
+      [saved.query, saved.refsQuery].every((q) => q == null || (typeof q === "string" && q.length <= 200)) &&
+      [saved.offset, saved.refsOffset].every((n) => n == null || (Number.isInteger(n) && n >= 0 && n <= 100000))
+    ) return saved;
+  } catch {
+    // Invalid or unavailable storage should never block opening the desk.
+  }
+}
+
+// One resident snapshot, never written to disk. Only a fresh picker extends its lifetime.
+function rememberDesk(accountId, args, result) {
+  if (result.kind === "picker") {
+    clearDesk();
+    if (!result.organizationSlug) return;
+    const { navigation, pending, ...picker } = result;
+    deskCache = {
+      accountId, picker, time: Date.now(),
+      preference: localStorage.getItem("musecanto.workspace." + picker.userId),
+    };
+    expiryTimer = setTimeout(clearDesk, deskExpiryMs);
+    return;
+  }
+  const cache = deskCache;
+  if (!cache || cache.accountId !== accountId || cache.picker.userId !== args.userId ||
+      cache.picker.organizationSlug !== args.organizationSlug) return;
+  if (result.kind === "reader") deskCache = { ...cache, reader: result };
+  if (result.kind === "materials") {
+    const previous = cache.materials;
+    const offset = args.offset ?? 0;
+    if (offset && (previous?.nextOffset !== offset || previous.query !== result.query)) return;
+    const items = offset ? previous.items.concat(result.items) : result.items;
+    const materials = items.length <= 500 ? { ...result, items, offset } : undefined;
+    deskCache = { ...cache, materials };
+  }
+}
+
+function resumeDesk(accountId) {
+  const cache = deskCache;
+  if (!cache || accountId !== cache.accountId) return;
+  const age = Date.now() - cache.time;
+  const { picker, reader, materials } = cache;
+  if (age < 0 || age >= deskExpiryMs ||
+      localStorage.getItem("musecanto.workspace." + picker.userId) !== cache.preference) {
+    clearDesk();
+    return;
+  }
+  const saved = deskLocation(picker.userId, picker);
+  if (!saved || saved.organizationSlug !== picker.organizationSlug || saved.bookId !== picker.bookId ||
+      saved.query !== picker.query || saved.offset !== picker.offset) return;
+  const reading = saved.view === "reader";
+  const refs = saved.tab === "refs";
+  if (reading && (!reader || reader.article.id !== saved.documentId)) return;
+  if (refs && (!materials || materials.query !== saved.refsQuery || materials.offset !== saved.refsOffset)) return;
+  const pending = pendingPreview(JSON.parse(localStorage.getItem("musecanto.desk." + picker.userId) || "null")?.pending);
+  return {
+    ...picker, navigation: saved, pending,
+    cached: {
+      stale: age >= deskFreshMs,
+      reader: reading ? reader : undefined,
+      materials: refs ? materials : undefined,
+    },
+  };
 }
 
 // The settings webview and the runtime share this plugin's origin. Only return
@@ -163,7 +326,7 @@ if (typeof BroadcastChannel !== "undefined") {
     requests.add(data.id);
     try {
       const call = await connect(undefined, await activeAccount(data.accountId));
-      const identity = await call("whoami", {});
+      const identity = await currentIdentity(call);
       const profile = {
         user: identity.user,
         scopes: identity.scopes,
@@ -268,7 +431,7 @@ async function completeArticles({ args, callId }) {
     return completionItems(shortcut && preferred ? [preferred] : rows, prefix);
   }
   const call = await connect(callId, accountId);
-  const identity = await call("whoami", {});
+  const identity = await currentIdentity(call);
   const userId = identity.user.id;
   const selected = rows.find((row) => row.userId === userId)?.organizationSlug;
   // Searching a recently opened workspace needs no second workspace listing.
@@ -392,9 +555,47 @@ function pendingPreview(pending) {
     : null;
 }
 
-async function handle(msg, session, desk = false) {
+// Retain only the most recent picker page for each open task. New chats share
+// a separate global picker. Never cache a draft, an insertion or a selected target.
+function rememberPicker(session, accountId, page, metadataTime = Date.now()) {
+  forgetPicker(session);
+  if (pickers.size >= 8) forgetPicker(pickers.keys().next().value);
+  pickers.set(session, {
+    accountId, userId: page.userId, page, time: Date.now(), metadataTime,
+    preference: localStorage.getItem("musecanto.workspace." + page.userId),
+    timer: setTimeout(() => forgetPicker(session), Math.max(0, metadataTime + deskExpiryMs - Date.now())),
+  });
+}
+
+function usePickerRows(accountId, page) {
+  recentPage = {
+    accountId, userId: page.userId, expires: Date.now() + suggestionLifetime,
+    rows: articleRows(accountId, page.userId, page.organizationSlug, page.items, page.books),
+  };
+}
+
+function cachedPicker(session, accountId) {
+  const entry = pickers.get(session);
+  if (!entry) return;
+  const age = Date.now() - entry.time;
+  if (entry.accountId !== accountId || age < 0 || Date.now() - entry.metadataTime >= deskExpiryMs ||
+      entry.preference !== localStorage.getItem("musecanto.workspace." + entry.userId)) {
+    forgetPicker(session);
+    return;
+  }
+  usePickerRows(accountId, entry.page);
+  return { ...entry.page, stale: age >= deskFreshMs };
+}
+
+async function handle(msg, session, desk = false, deskAccount) {
   const args = msg.args;
-  const accountId = await activeAccount();
+  const accountId = deskAccount ?? await activeAccount();
+  const pickerMode = !desk && msg.tool === "article_picker" && args.cache;
+  if (pickerMode === "resume") {
+    const cached = cachedPicker(session, accountId);
+    if (cached) return cached;
+  }
+  const previousPicker = pickerMode && pickers.get(session);
   if (msg.tool === "prefer_article") {
     const row = currentSuggestions(accountId).find((item) => item.userId === args.userId &&
       item.organizationSlug === args.organizationSlug && item.documentId === args.documentId);
@@ -404,26 +605,37 @@ async function handle(msg, session, desk = false) {
     }
   }
   const call = await connect(msg.callId, accountId);
-  const identity = await call("whoami", {});
+  const identity = await currentIdentity(call);
   const userId = identity.user.id;
-  if (preferred?.userId !== userId) preferred = undefined;
-  if (recentPage?.userId !== userId) recentPage = undefined;
   const candidateKey = "musecanto.candidate." + userId;
   const deskKey = "musecanto.desk." + userId;
   if (args.userId && args.userId !== userId)
-    throw new Error(t("The account has changed. Reopen the article picker."));
+    throw accessError(t("The account has changed. Reopen the article picker."));
   if (msg.tool === "article_picker") {
-    const profile = await workspaceProfile(call, identity);
-    const slug = args.organizationSlug ?? profile.defaultSlug;
+    // Refresh only the visible page while its workspace and library catalog are
+    // still valid. Page changes must not extend the catalog's maximum lifetime.
+    const catalog = previousPicker && previousPicker === pickers.get(session) &&
+      previousPicker.userId === userId && previousPicker.page.organizationSlug === args.organizationSlug &&
+      previousPicker.page.books.length > 0 &&
+      previousPicker.preference === localStorage.getItem("musecanto.workspace." + userId) &&
+      Date.now() - previousPicker.metadataTime < deskExpiryMs && previousPicker.page;
+    const profile = catalog
+      ? { organizations: catalog.organizations, defaultSlug: catalog.defaultSlug }
+      : await workspaceProfile(call, identity);
+    let navigation = desk && args.resume ? deskLocation(userId, profile) : undefined;
+    const slug = navigation?.organizationSlug ?? args.organizationSlug ?? profile.defaultSlug;
     const org = profile.organizations.find((item) => item.slug === slug);
     if (args.organizationSlug && !org)
-      throw new Error(t("You no longer have access to this workspace. Choose another workspace."));
-    const books = org ? await listAll(call, "list_books", { organizationSlug: org.slug }) : [];
-    const book = args.bookId ? books.find((item) => item.id === args.bookId) : books[0];
+      throw accessError(t("You no longer have access to this workspace. Choose another workspace."));
+    const books = catalog?.books ?? (org ? await listAll(call, "list_books", { organizationSlug: org.slug }) : []);
+    if (navigation?.bookId && !books.some((item) => item.id === navigation.bookId))
+      navigation = undefined;
+    const bookId = navigation?.bookId ?? args.bookId;
+    const book = bookId ? books.find((item) => item.id === bookId) : books[0];
     if (args.bookId && !book)
-      throw new Error(t("This library is unavailable. Choose another library."));
-    const query = args.query?.trim();
-    const offset = args.offset ?? 0;
+      throw accessError(t("This library is unavailable. Choose another library."));
+    const query = (navigation?.query ?? args.query)?.trim();
+    const offset = navigation?.offset ?? args.offset ?? 0;
     const paging = { organizationSlug: slug, offset, limit: 10 };
     const page =
       query && org
@@ -431,16 +643,11 @@ async function handle(msg, session, desk = false) {
         : book
           ? await call("list_documents", { ...paging, bookId: book.id })
           : { items: [], nextOffset: null };
-    if (!desk) {
-      recentPage = {
-        accountId, userId, expires: Date.now() + suggestionLifetime,
-        rows: articleRows(accountId, userId, slug, page.items, books),
-      };
-    }
-    return {
+    const result = {
       kind: "picker",
       userId,
       ...(desk && {
+        navigation,
         writable: identity.scopes.includes("mcp:write"),
         pending: pendingPreview(JSON.parse(localStorage.getItem(deskKey) || "null")?.pending),
       }),
@@ -453,6 +660,15 @@ async function handle(msg, session, desk = false) {
       ...page,
       items: page.items.filter((item) => item.type === "document"),
     };
+    if (!desk) {
+      await activeAccount(accountId);
+      if (pickerMode !== "refresh" || (previousPicker && previousPicker === pickers.get(session))) {
+        usePickerRows(accountId, result);
+        if (pickerMode)
+          rememberPicker(session, accountId, result, catalog ? previousPicker.metadataTime : undefined);
+      }
+    }
+    return result;
   }
   if (msg.tool === "prefer_article") {
     // A long preview or another picker may have displaced the original page.
@@ -650,15 +866,17 @@ async function handle(msg, session, desk = false) {
         if (
           offset !== start ||
           !Number.isSafeInteger(size) ||
+          size <= 0 ||
           size > 50 * 1024 * 1024 ||
           typeof data !== "string" ||
           !data.length ||
           data.length > 3 * 1024 * 1024 ||
-          data.length % 4
+          data.length % 4 ||
+          start + chunkLength(data) > size
         )
           throw new Error(t("Incomplete EPUB download."));
         chunks.push({ offset, size, data });
-        start += (data.length / 4) * 3 - (data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0);
+        start += chunkLength(data);
         if (start >= size) break;
       }
       return { chunks };
@@ -809,6 +1027,7 @@ async function handle(msg, session, desk = false) {
       if (p.boundId !== (current?.id ?? null))
         throw new Error(t("The selected article has changed. Review the preview again."));
       p.attempted = true;
+      clearResults();
       persist();
       let result;
       try {
@@ -864,25 +1083,67 @@ if (typeof BroadcastChannel !== "undefined") {
     "dismiss_preview",
   ]);
   const recent = new Set();
+  const cacheable = new Set(["article_picker", "read_article", "list_materials"]);
   let queue = Promise.resolve();
-  desk.addEventListener("message", ({ data }) => {
+  let background;
+  async function runDesk(tool, args) {
+    if (!allowed.has(tool)) throw new Error(t("Unknown MuseCanto operation."));
+    if (tool !== "article_picker") required(args.userId, t("Account"));
+    const accountId = await activeAccount();
+    const previous = deskCache;
+    const result = await handle({ tool, args }, null, true, accountId);
+    if (tool === "read_epub") {
+      await activeAccount(accountId);
+      rememberBook(accountId, args, result.chunks);
+    }
+    if (cacheable.has(tool)) {
+      await activeAccount(accountId);
+      if (!args.background || previous === deskCache) rememberDesk(accountId, args, result);
+    }
+    return result;
+  }
+  desk.addEventListener("message", async ({ data }) => {
     if (data?.type !== "request" || typeof data.id !== "string") return;
     const { id, tool, args } = data;
     desk.postMessage({ id, type: "received" });
     if (recent.has(id)) return;
     recent.add(id);
     if (recent.size > 100) recent.delete(recent.values().next().value);
-    queue = queue.then(async () => {
-      try {
-        await localeReady;
-        if (!allowed.has(tool)) throw new Error(t("Unknown MuseCanto operation."));
-        if (tool !== "article_picker") required(args.userId, t("Account"));
-        const result = await handle({ tool, args }, null, true);
-        desk.postMessage({ id, type: "result", result });
-      } catch (error) {
-        desk.postMessage({ id, type: "result", error: error.message || t("Operation failed") });
+    try {
+      await localeReady;
+      // A local cache hit must not wait behind an earlier network request.
+      let result;
+      if (tool === "article_picker" && args.resume && args.allowCache && !args.background && deskCache)
+        result = resumeDesk(await activeAccount());
+      if (tool === "read_epub" && args.offset === 0 && !args.retry && epubCache &&
+          sameBook(await activeAccount(), args) && epubCache.offset === epubCache.size)
+        result = { chunks: epubCache.chunks, cached: true };
+      if (args.background && cacheable.has(tool)) {
+        // Never put an interactive request behind a speculative refresh. Share an
+        // identical refresh across fast remounts, rechecking the local account first.
+        const accountId = await activeAccount();
+        const location = localStorage.getItem("musecanto.navigation." + args.userId);
+        const key = JSON.stringify([accountId, tool, args, location]);
+        if (!background || background.key !== key || background.cache !== deskCache)
+          background = { key, cache: deskCache, operation: runDesk(tool, args) };
+        const job = background;
+        try {
+          result = await job.operation;
+        } finally {
+          if (background === job) background = undefined;
+        }
+      } else if (!result) {
+        const operation = queue.then(() => runDesk(tool, args));
+        queue = operation.catch(() => {});
+        result = await operation;
       }
-    });
+      desk.postMessage({ id, type: "result", result });
+    } catch (error) {
+      desk.postMessage({
+        id, type: "result", error: error.message || t("Operation failed"),
+        resetDesk: error.resetDesk || (tool === "reading_state" && error.missing),
+      });
+    }
   });
 }
 
@@ -925,9 +1186,10 @@ cindy.onHostMessage(async (msg) => {
   try {
     if (!session && !["article_picker", "prefer_article", "remember_article", "read_article"].includes(msg.tool))
       throw new Error(t("Send the first message, then open the article for this task."));
+    const refreshing = msg.tool === "article_picker" && msg.args.cache === "refresh";
     const previous = tasks.get(session) || Promise.resolve();
     const operation = previous.catch(() => {}).then(() => handle(msg, session));
-    tasks.set(session, operation);
+    if (!refreshing) tasks.set(session, operation);
     let data;
     try {
       data = await operation;
@@ -941,6 +1203,8 @@ cindy.onHostMessage(async (msg) => {
   } catch (error) {
     result = {
       isError: true,
+      ...(msg.tool === "article_picker" && (error.resetDesk || error.missing) &&
+        { structuredContent: { accessLost: true } }),
       content: [{ type: "text", text: error.message || t("The MuseCanto operation failed.") }],
     };
   }

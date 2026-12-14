@@ -3,6 +3,213 @@ import { describe, it } from "node:test";
 import { fixture } from "./fixture.js";
 
 const draft = { organizationSlug: "team", name: "Draft", markdown: "New body" };
+describe("Desk navigation", () => {
+  const resume = { resume: true, allowCache: true };
+  const refresh = { resume: true, background: true, userId: "author" };
+  async function warmDesk() {
+    const f = fixture();
+    f.storage.set("musecanto.navigation.author", JSON.stringify({
+      defaultSlug: "personal", organizationSlug: "team", bookId: "inbox", tab: "articles", offset: 0,
+    }));
+    assert.equal((await f.desk("article_picker", resume)).result.organizationSlug, "team");
+    f.requests.length = 0;
+    return f;
+  }
+
+  it("ages the resident snapshot without extending its lifetime on a visit", async () => {
+    const f = await warmDesk();
+    f.options.now += 29_999;
+    assert.equal((await f.desk("article_picker", resume)).result.cached.stale, false);
+    f.options.now++;
+    assert.equal((await f.desk("article_picker", resume)).result.cached.stale, true);
+    assert.deepEqual(f.requests, []);
+    f.options.now += 270_000;
+    assert.equal((await f.desk("article_picker", resume)).result.cached, undefined);
+    assert.equal(f.requests.at(-1).params.name, "list_documents");
+    f.boot();
+    assert.equal((await f.desk("article_picker", resume)).result.cached, undefined);
+  });
+
+  it("never reuses the last account's content after disconnect, account or workspace changes", async () => {
+    const f = await warmDesk();
+    f.options.disconnected = true;
+    assert.equal((await f.desk("article_picker", resume)).resetDesk, true);
+    assert.deepEqual(f.requests, []);
+    f.options.disconnected = false;
+    assert.equal((await f.desk("article_picker", resume)).result.cached, undefined);
+    f.storage.set("musecanto.workspace.author", "team");
+    assert.equal((await f.desk("article_picker", resume)).result.cached, undefined);
+    f.options.accountId = "changed";
+    f.options.userId = "someone-else";
+    const { result } = await f.desk("article_picker", resume);
+    assert.equal(result.userId, "someone-else");
+    assert.equal(result.organizationSlug, "personal");
+    assert.equal(result.cached, undefined);
+  });
+
+  it("shares an in-flight refresh and keeps a newer foreground selection", { timeout: 5000 }, async () => {
+    const f = await warmDesk();
+    const gate = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    f.options.beforeRequest = async (_, params) => {
+      if (params?.name === "list_documents" && params.arguments.organizationSlug === "team") {
+        started.resolve();
+        await gate.promise;
+      }
+    };
+    const first = f.desk("article_picker", refresh);
+    await started.promise;
+    const second = f.desk("article_picker", refresh);
+    await new Promise(setImmediate);
+    assert.equal((await f.desk("article_picker", resume)).result.organizationSlug, "team");
+    const latest = await f.desk("article_picker", { userId: "author", organizationSlug: "personal" });
+    assert.equal(latest.result.organizationSlug, "personal");
+    gate.resolve();
+    await Promise.all([first, second]);
+    assert.equal(f.requests.filter((r) => r.method === "initialize").length, 2);
+    f.storage.set("musecanto.navigation.author", JSON.stringify({
+      defaultSlug: "personal", organizationSlug: "personal", bookId: "inbox", tab: "articles", offset: 0,
+    }));
+    assert.ok((await f.desk("article_picker", resume)).result.cached);
+  });
+
+  it("invalidates the snapshot on denied access and after a confirmed write", async () => {
+    const f = await warmDesk();
+    f.options.accessDenied = true;
+    assert.equal((await f.desk("article_picker", refresh)).resetDesk, true);
+    assert.equal((await f.desk("article_picker", resume)).resetDesk, true);
+    f.options.accessDenied = false;
+    await f.desk("article_picker", resume);
+    const { result } = await f.desk("propose_article", { ...draft, userId: "author", bookId: "inbox" });
+    assert.equal((await f.desk("article_picker", resume)).result.pending.proposalId, result.proposalId);
+    assert.equal(f.writes.length, 0);
+    await f.desk("confirm_save", { userId: "author", proposalId: result.proposalId });
+    assert.equal((await f.desk("article_picker", resume)).result.cached, undefined);
+    assert.equal(f.writes.length, 1);
+  });
+
+  it("resumes only the current user's desk and keeps the composer independent", async () => {
+    const f = fixture();
+    const saved = {
+      defaultSlug: "personal", organizationSlug: "team", bookId: "inbox", tab: "stars",
+      query: "private query", offset: 10,
+    };
+    f.storage.set("musecanto.navigation.author", JSON.stringify(saved));
+    const resume = async () => (await f.desk("article_picker", { resume: true })).result;
+    assert.partialDeepStrictEqual(await resume(), { navigation: saved, organizationSlug: "team", offset: 10 });
+    assert.partialDeepStrictEqual(f.requests.at(-1).params, {
+      name: "search_documents", arguments: { organizationSlug: "team", query: saved.query, offset: 10 },
+    });
+    f.requests.length = 0;
+    assert.equal((await f.call("article_picker")).structuredContent.organizationSlug, "personal");
+    f.options.userId = "different";
+    assert.equal((await resume()).organizationSlug, "personal");
+    assert.doesNotMatch(JSON.stringify(f.requests), /private query/);
+    f.options.userId = "author";
+    f.storage.set("musecanto.workspace.author", "team");
+    assert.equal((await resume()).navigation, undefined);
+  });
+
+  it("drops stale, inaccessible and malformed selections before sending a search", async () => {
+    const f = fixture();
+    const key = "musecanto.navigation.author";
+    const saved = { defaultSlug: "personal", organizationSlug: "team", tab: "articles", query: "private" };
+    for (const value of ["{", ...[{ organizationSlug: "blocked" }, { bookId: "removed" }, { offset: -1 }]
+      .map((change) => JSON.stringify({ ...saved, ...change }))]) {
+      f.storage.set(key, value);
+      const { result } = await f.desk("article_picker", { resume: true });
+      assert.equal(result.navigation, undefined);
+      assert.equal(result.bookId, "inbox");
+      assert.equal(result.offset, 0);
+    }
+    assert.doesNotMatch(JSON.stringify(f.requests), /private|blocked|removed/);
+  });
+});
+
+describe("Resident reading and picker caches", () => {
+  const book = {
+    userId: "author", organizationSlug: "team", materialId: "epub", version: "v1", offset: 0,
+  };
+  const resume = { cache: "resume" };
+  const selection = {
+    userId: "author", organizationSlug: "team", bookId: "inbox", query: "search term", offset: 10,
+  };
+
+  it("serves only complete downloads of the same file and never persists the archive", async () => {
+    const f = fixture();
+    f.options.epub = Buffer.from("0123456789abcdef");
+    const read = async (args = {}) => (await f.desk("read_epub", { ...book, ...args })).result;
+    await read({ downloadId: "aborted" });
+    assert.equal((await read({ downloadId: "next" })).cached, undefined);
+    await read({ downloadId: "next", offset: 9 });
+    f.requests.length = 0;
+    const hit = await read({ downloadId: "reopen" });
+    assert.equal(hit.cached, true);
+    assert.deepEqual(Buffer.concat(hit.chunks.map((c) => Buffer.from(c.data, "base64"))), f.options.epub);
+    assert.deepEqual(f.requests, []);
+    assert.doesNotMatch(JSON.stringify([...f.storage]), /MDEy|0123456789/);
+    assert.equal((await read({ retry: true })).cached, undefined);
+    assert.ok(f.requests.some((r) => r.params?.name === "read_reference_epub"));
+  });
+
+  it("invalidates EPUB data by account, workspace, material, version, access and age", async () => {
+    for (const change of [{ materialId: "other" }, { organizationSlug: "personal" }, { version: "v2" }]) {
+      const f = fixture();
+      await f.desk("read_epub", book);
+      assert.equal((await f.desk("read_epub", { ...book, ...change })).result.cached, undefined);
+    }
+    const f = fixture();
+    await f.desk("read_epub", book);
+    f.options.now += 5 * 60_000;
+    assert.equal((await f.desk("read_epub", book)).result.cached, undefined);
+    f.options.accountId = "different-account";
+    assert.equal((await f.desk("read_epub", book)).result.cached, undefined);
+    f.options.disconnected = true;
+    assert.equal((await f.desk("read_epub", book)).resetDesk, true);
+  });
+
+  it("isolates picker queries by task and uses a hard deadline for workspace metadata", async () => {
+    const f = fixture();
+    const pick = async (session, args = resume) => (await f.call("article_picker", args, session)).structuredContent;
+    await pick("a", { ...selection, cache: "select" });
+    assert.equal((await pick("b")).organizationSlug, "personal");
+    assert.equal((await pick("")).query, undefined);
+    f.requests.length = 0;
+    assert.partialDeepStrictEqual(await pick("a"), { ...selection, stale: false });
+    assert.deepEqual(f.requests, []);
+    f.options.now += 31_000;
+    assert.equal((await pick("a")).stale, true);
+    await pick("a", { ...selection, cache: "refresh" });
+    assert.deepEqual(f.requests.filter((r) => r.method === "tools/call").map((r) => r.params.name),
+      ["whoami", "search_documents"]);
+    f.options.now += 269_000;
+    assert.equal((await pick("a")).query, undefined);
+    assert.ok(f.requests.some((r) => r.params?.name === "list_books"));
+    f.storage.set("musecanto.workspace.author", "team");
+    assert.equal((await pick("a")).defaultSlug, "team");
+    f.options.accountId = "other-account";
+    f.options.userId = "other-user";
+    assert.equal((await pick("a")).userId, "other-user");
+    f.options.disconnected = true;
+    assert.equal((await f.call("article_picker", resume, "a")).structuredContent.accessLost, true);
+  });
+
+  it("does not let a late picker refresh replace a new selection", { timeout: 5000 }, async () => {
+    const f = fixture();
+    await f.call("article_picker", resume);
+    const started = Promise.withResolvers(), gate = Promise.withResolvers();
+    f.options.beforeRequest = async (_, params) => {
+      if (params?.name === "list_documents") { started.resolve(); await gate.promise; }
+    };
+    const refresh = f.call("article_picker", { cache: "refresh", userId: "author", organizationSlug: "personal" });
+    await started.promise;
+    await f.call("article_picker", { ...selection, cache: "select" });
+    gate.resolve();
+    await refresh;
+    assert.partialDeepStrictEqual((await f.call("article_picker", resume)).structuredContent, selection);
+  });
+});
+
 describe("Cindy @ references", () => {
   const suggestions = async (f, query = "") =>
     (await f.call("complete_articles", { trigger: "@", query }, "")).structuredContent.items;

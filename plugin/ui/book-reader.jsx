@@ -325,7 +325,8 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
       if (!["merge", "local"].includes(session.snapshot().status)) void session.flush(true);
     };
     const push = () => void session.flush();
-    if (["saving", "conflict"].includes(session.snapshot().status)) push();
+    if (session.resume) void session.resume();
+    else if (["saving", "conflict"].includes(session.snapshot().status)) push();
     window.addEventListener("focus", pull);
     window.addEventListener("online", pull);
     window.addEventListener("pagehide", push);

@@ -129,7 +129,7 @@
   border-radius: 3px;
 }
 .opening-book {
-  height: 100dvh;
+  min-height: 100dvh;
   display: grid;
   grid-template-rows: auto 1fr;
   place-items: center;
@@ -145,11 +145,20 @@
   justify-items: center;
   gap: 16px;
   text-align: center;
-  max-width: 380px;
-  margin-bottom: 60px;
+  max-width: min(380px, 100%);
+  min-width: 0;
+  margin-bottom: min(60px, 8dvh);
 }
-.opening-book section > svg {
-  color: var(--brand);
+.opening-cover {
+  width: auto;
+  height: auto;
+  max-width: min(156px, 44vw);
+  max-height: min(210px, 27dvh);
+  border-radius: 3px 6px 6px 3px;
+  outline: 1px solid color-mix(in srgb, var(--fg) 10%, transparent);
+  outline-offset: -1px;
+  box-shadow: 0 10px 22px #20160920, 0 2px 5px #20160914;
+  margin-bottom: 6px;
 }
 .opening-book h2 {
   font: 700 23px/1.5 var(--serif);

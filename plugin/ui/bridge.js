@@ -22,7 +22,7 @@ export async function askRuntime(channelName, payload) {
         if (data?.id !== id) return;
         clearInterval(retry);
         if (data.type !== "result") return;
-        if (data.error) reject(new Error(data.error));
+        if (data.error) reject(Object.assign(new Error(data.error), { resetDesk: data.resetDesk }));
         else resolve(data.result ?? data.profile);
       };
       retry = setInterval(send, 450);

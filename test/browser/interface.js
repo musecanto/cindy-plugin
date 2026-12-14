@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
-import { zipSync, strToU8 } from "fflate";
+import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import { openPlugin } from "./host.js";
+import { fixture } from "../fixture.js";
 
 let browser;
 before(async () => {
@@ -40,17 +41,185 @@ function epubFixture() {
     ),
   );
 }
-async function openReference(page, options = {}) {
-  await page.evaluate(({ epub, options }) => Object.assign(window.demo, { epub, ...options }), {
-    epub: epubFixture().toString("base64"),
-    options,
-  });
+async function openReference(page) {
   await page.getByRole("tab").last().click();
   await page.locator(".epub-card").click();
   await page.locator(".typeset").waitFor();
 }
+
+for (const kind of ["EPUB 3", "EPUB 2", "guide page", "missing", "corrupt", "remote"]) {
+  test("EPUB opening screen handles the " + kind + " cover", async (t) => {
+    const runtime = fixture();
+    const gate = Promise.withResolvers();
+    t.after(() => gate.resolve());
+    const streaming = kind === "EPUB 3";
+    const page = await openPlugin(browser, { surface: "desk", runtime, width: 360, height: 420 });
+    t.after(() => page.close());
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 200;
+      canvas.height = 300;
+      canvas.getContext("2d").fillRect(0, 0, 200, 300);
+      return canvas.toDataURL();
+    });
+    const files = unzipSync(epubFixture());
+    const href = kind === "remote" ? "https://example.invalid/front.png" : "images/front.png";
+    let opf = strFromU8(files["OPS/book.opf"]);
+    if (kind === "guide page") {
+      opf = opf.replace("</package>", '<guide><reference type="cover" href="pages/front.xhtml"/></guide></package>');
+      files["OPS/pages/front.xhtml"] = strToU8('<html><body><img src="../images/front.png"/></body></html>');
+    } else if (kind !== "missing") {
+      const prop = kind === "EPUB 2" ? "" : ' properties="cover-image"';
+      if (!prop) opf = opf.replace("</metadata>", '<meta name="cover" content="front"/></metadata>');
+      opf = opf.replace("</manifest>", '<item id="front" href="' + href + '"' + prop + '/></manifest>');
+    }
+    files["OPS/book.opf"] = strToU8(opf);
+    files["OPS/images/front.png"] = kind === "corrupt" ? strToU8("broken") : Buffer.from(png.split(",")[1], "base64");
+    // Leave a whole batch outstanding after the cover has arrived.
+    files["OPS/tail.bin"] = [new Uint8Array(2048), { level: 0 }];
+    runtime.options.epub = Buffer.from(zipSync(files));
+    const batchEnd = runtime.options.epub.indexOf("OPS/tail.bin");
+    runtime.options.chunkSize = streaming ? Math.ceil(batchEnd / 3) : 10000;
+    runtime.options.beforeRequest = async (_, params) => {
+      if (streaming ? params?.name === "read_reference_epub" && params.arguments.offset >= batchEnd
+                    : params?.name === "get_reference_reading") await gate.promise;
+    };
+    const images = [];
+    page.on("request", (r) => {
+      if (r.resourceType() === "image" && new URL(r.url()).origin !== "https://plugin.test") images.push(r.url());
+    });
+    await page.getByRole("tab").last().click();
+    await page.locator(".epub-card").click();
+    const opening = page.locator(".opening-book section");
+    await opening.waitFor();
+    assert.equal(await opening.locator("svg").count(), 0);
+    assert.equal(await opening.locator("h2").textContent(), "example");
+    assert.equal(await opening.locator("progress").evaluate((el) => el.value < 100), streaming);
+    const cover = opening.locator("img");
+    if (["EPUB 3", "EPUB 2", "guide page"].includes(kind)) {
+      await cover.waitFor();
+      assert.equal(await cover.getAttribute("src"), png);
+      const box = await cover.boundingBox();
+      assert.ok(box.height <= 114 && Math.abs(box.width / box.height - 2 / 3) < 0.01);
+    } else {
+      await cover.waitFor({ state: "detached" });
+    }
+    await fits(page);
+    gate.resolve();
+    await page.locator(".typeset").waitFor();
+    assert.deepEqual(images, []);
+    assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /data:image/);
+  });
+}
+
+test("resident EPUB restores before the cloud replies without downloading the book again", { timeout: 15000 }, async (t) => {
+  const runtime = fixture();
+  runtime.options.epub = epubFixture();
+  runtime.options.chunkSize = 512;
+  const page = await openPlugin(browser, { surface: "desk", runtime, width: 1200 });
+  t.after(() => page.close());
+  await openReference(page);
+  assert.ok(runtime.requests.filter((r) => r.params?.name === "read_reference_epub").length > 3);
+  await page.locator(".typeset a").click();
+  await page.locator(".typeset h1").waitFor();
+  await page.locator(".folio-page").evaluate((el) => (el.scrollTop = 400));
+  await page.waitForFunction(() => document.querySelector("footer progress").value > 5);
+  await page.goto("about:blank");
+  runtime.requests.length = 0;
+  const gate = Promise.withResolvers();
+  t.after(() => gate.resolve());
+  runtime.options.beforeRequest = async (_, params) => {
+    if (params?.name === "get_reference_reading") await gate.promise;
+  };
+  await page.goto("https://plugin.test/desk");
+  await page.locator(".typeset h1").waitFor();
+  assert.equal(await page.locator(".opening-book").count(), 0);
+  assert.ok(await page.locator(".folio-page").evaluate((el) => Math.abs(el.scrollTop - 400) < 3));
+  assert.equal(runtime.requests.some((r) => r.params?.name === "read_reference_epub"), false);
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /UEsDB|pine trees/);
+  gate.resolve();
+  await page.locator(".reading-sync.synced").waitFor();
+  assert.ok(runtime.requests.some((r) => r.params?.name === "get_reference_reading"));
+});
+
+for (const surface of ["picker", "start-picker"]) {
+  test(surface + " reuses its last page and reconciles additions, edits and deletions in place", { timeout: 15000 }, async (t) => {
+    const runtime = fixture();
+    const article = (id, name) => ({ id, name, type: "document", bookId: "inbox" });
+    runtime.options.articles = [article("1", "Same"), article("2", "Old"), article("3", "Removed")];
+    const page = await openPlugin(browser, { surface, runtime, width: 360, maxHeight: 390 });
+    t.after(() => page.close());
+    const rows = page.locator(".read-row strong");
+    await rows.first().waitFor();
+    await page.locator("#picker-workspace").click();
+    await page.getByRole("option", { name: /^team/ }).click();
+    await page.waitForFunction(() => document.querySelector("#picker-workspace").textContent.includes("team"));
+    runtime.requests.length = 0;
+    await page.reload();
+    await rows.first().waitFor();
+    assert.match(await page.locator("#picker-workspace").textContent(), /team/);
+    assert.deepEqual(runtime.requests, []);
+    runtime.options.now += 31_000;
+    const gate = Promise.withResolvers();
+    t.after(() => gate.resolve());
+    runtime.options.beforeRequest = async (_, params) => {
+      if (params?.name === "list_documents") await gate.promise;
+    };
+    runtime.options.articles = [article("4", "Added"), article("1", "Same"), article("2", "Renamed")];
+    await page.reload();
+    await rows.first().waitFor();
+    assert.deepEqual(await rows.allTextContents(), ["Same", "Old", "Removed"]);
+    await rows.first().evaluate((el) => (window.originalRow = el));
+    await page.locator("#article-search").fill("not submitted");
+    assert.equal(await page.locator(".progress,.loading").count(), 0);
+    gate.resolve();
+    await page.getByText("Renamed", { exact: true }).waitFor();
+    assert.deepEqual(await rows.allTextContents(), ["Added", "Same", "Renamed"]);
+    assert.ok(await rows.nth(1).evaluate((el) => el === window.originalRow));
+    assert.equal(await page.locator("#article-search").inputValue(), "not submitted");
+    assert.deepEqual(runtime.requests.filter((r) => r.method === "tools/call").map((r) => r.params.name),
+      ["whoami", "list_documents"]);
+    await page.reload();
+    await page.getByText("Renamed", { exact: true }).waitFor();
+    assert.equal(await rows.count(), 3);
+  });
+}
+test("a revoked EPUB permission closes the restored reader and forces a fresh download", async (t) => {
+  const runtime = fixture();
+  runtime.options.epub = epubFixture();
+  runtime.options.chunkSize = 10000;
+  const page = await openPlugin(browser, { surface: "desk", runtime });
+  t.after(() => page.close());
+  await openReference(page);
+  runtime.options.accessDenied = true;
+  await page.reload();
+  await page.getByRole("alert").waitFor();
+  assert.equal(await page.locator(".typeset").count(), 0);
+  runtime.options.accessDenied = false;
+  runtime.requests.length = 0;
+  await page.getByText("Retry").click();
+  await page.locator(".typeset").waitFor();
+  assert.ok(runtime.requests.some((r) => r.params?.name === "read_reference_epub"));
+});
+
+test("a rejected picker refresh removes the old rows and allows a fresh retry", async (t) => {
+  const runtime = fixture();
+  const page = await openPlugin(browser, { surface: "start-picker", runtime });
+  t.after(() => page.close());
+  await page.locator(".read-row").waitFor();
+  runtime.options.now += 31_000;
+  runtime.options.accessDenied = true;
+  await page.reload();
+  await page.getByRole("alert").waitFor();
+  assert.equal(await page.locator(".read-row").count(), 0);
+  runtime.options.accessDenied = false;
+  runtime.options.articles = [{ id: "doc", name: "Restored", type: "document" }];
+  await page.getByText("Retry").click();
+  await page.getByText("Restored", { exact: true }).waitFor();
+});
+
 test("legacy journals require a merge and retry interrupted writes after reopening", async (t) => {
-  const p = await openPlugin(browser, { surface: "desk", width: 1240 });
+  const p = await openPlugin(browser, { surface: "desk", width: 1240, epub: epubFixture().toString("base64") });
   t.after(() => p.close());
   await p.evaluate(() => {
     const key = "musecanto.reference." + JSON.stringify(["author", "personal", "epub"]);
@@ -97,7 +266,6 @@ test("legacy journals require a merge and retry interrupted writes after reopeni
   await p.getByText("Save note").click();
   await p.locator(".reading-sync.offline").waitFor();
   await p.reload();
-  await openReference(p);
   await p.getByText("unsent changes").waitFor();
   await p.locator(".reading-sync.synced").waitFor();
   const remote = await p.evaluate(() => JSON.parse(sessionStorage.getItem("cloud:personal:epub")));
@@ -117,7 +285,9 @@ test("legacy journals require a merge and retry interrupted writes after reopeni
   assert.equal(await p.locator("mark[data-note]").count(), 1);
 });
 test("EPUB cards open directly, sanitize markup and restore progress and bookmarks", async (t) => {
-  const page = await openPlugin(browser, { surface: "desk", width: 320, theme: "dark" });
+  const page = await openPlugin(browser, {
+    surface: "desk", width: 320, theme: "dark", epub: epubFixture().toString("base64"),
+  });
   t.after(() => page.close());
   await openReference(page);
   assert.equal(await page.locator("input[type=file],.shelf-open").count(), 0);
@@ -131,7 +301,6 @@ test("EPUB cards open directly, sanitize markup and restore progress and bookmar
   await page.getByLabel("Add bookmark").click();
   await fits(page);
   await page.reload();
-  await openReference(page);
   await page.getByLabel("Remove bookmark").waitFor();
   assert.ok(Math.abs((await page.locator(".folio-page").evaluate((el) => el.scrollTop)) - 960) < 3);
   await page.keyboard.press("ArrowLeft");
@@ -160,7 +329,7 @@ test("a failed EPUB request can retry or return to references", async (t) => {
   await page.locator(".epub-card").waitFor();
 });
 test("multi-paragraph highlights and comments persist in read-only mode, jump and edit", async (t) => {
-  const page = await openPlugin(browser, { surface: "desk", width: 1280 });
+  const page = await openPlugin(browser, { surface: "desk", width: 1280, epub: epubFixture().toString("base64") });
   t.after(() => page.close());
   const prepare = async () => {
     await page.addInitScript(() =>
@@ -181,7 +350,7 @@ test("multi-paragraph highlights and comments persist in read-only mode, jump an
   await page.getByText("Add note", { exact: true }).click();
   await page.getByLabel("Your thoughts").fill("Revisit the lake");
   await page.reload();
-  await openReference(page);
+  await page.locator(".typeset").waitFor();
   assert.equal(await page.getByLabel("Your thoughts").inputValue(), "Revisit the lake");
   await page.getByText("Save note").click();
   await page.locator(".jump-note").waitFor();
@@ -197,7 +366,6 @@ test("multi-paragraph highlights and comments persist in read-only mode, jump an
     false,
   );
   await page.reload();
-  await openReference(page);
   await page.getByText("Revisit the lake").waitFor();
   assert.equal(await page.locator("mark[data-note]").count(), 3);
   assert.equal(await page.locator(".typeset p").nth(42).locator("mark").count(), 1);
@@ -213,10 +381,13 @@ test("multi-paragraph highlights and comments persist in read-only mode, jump an
   await page.getByLabel("Delete note").first().click();
   await page.getByText("Confirm delete").click();
   await page.reload();
-  await openReference(page);
+  await page.locator(".typeset").waitFor();
   assert.equal(await page.locator("mark[data-note]").count(), 1);
+  await page.addInitScript(() => window.addEventListener("DOMContentLoaded", () => {
+    window.demo.material = { kind: "epub", id: "different", title: "Another ID" };
+  }));
   await page.reload();
-  await openReference(page, { material: { kind: "epub", id: "different", title: "Another ID" } });
+  await page.locator(".epub-card").click();
   await page.locator(".typeset a").click();
   await page.locator(".typeset p").first().waitFor();
   assert.equal(await page.locator("mark[data-note]").count(), 0);
@@ -227,6 +398,7 @@ test("narrow EPUB note panel and highlights survive reopening without exposing b
     surface: "desk",
     width: 320,
     height: 620,
+    epub: epubFixture().toString("base64"),
     locale: "zh-CN",
   });
   t.after(() => page.close());
@@ -256,9 +428,8 @@ test("narrow EPUB note panel and highlights survive reopening without exposing b
   await fits(page);
 });
 test("read a private EPUB, navigate by title and save an excerpt after review", async (t) => {
-  const page = await openPlugin(browser, { surface: "desk", width: 1020 });
+  const page = await openPlugin(browser, { surface: "desk", width: 1020, epub: epubFixture().toString("base64") });
   t.after(() => page.close());
-  await page.evaluate((data) => (window.demo.epub = data), epubFixture().toString("base64"));
   await page.getByRole("tab").last().click();
   await page.locator(".epub-card").click();
   await page.getByLabel("Find a chapter").fill("lake");
@@ -280,7 +451,6 @@ test("read a private EPUB, navigate by title and save an excerpt after review", 
   await page.locator(".clipping .receipt").waitFor();
   assert.equal(await page.evaluate(() => window.demo.calls.at(-1).name), "confirm_save");
   await page.reload();
-  await openReference(page);
   await page.locator("mark[data-note]").waitFor();
   await fits(page);
 });
@@ -295,6 +465,157 @@ const stories = Array.from({ length: 10 }, (_, i) => [
   "Street " + i + " · " + "日记".repeat(28),
   "Excerpt",
 ]);
+
+test("resident desk reopens lists, references and the reader without remote round trips", async (t) => {
+  const runtime = fixture();
+  const page = await openPlugin(browser, { surface: "desk", runtime });
+  t.after(() => page.close());
+  const revisit = async (selector) => {
+    await page.locator(selector).waitFor();
+    runtime.requests.length = 0;
+    await page.goto("about:blank");
+    await page.goto("https://plugin.test/desk");
+    await page.locator(selector).waitFor();
+    assert.deepEqual(runtime.requests, []);
+    assert.equal(await page.locator(".loading,.progress").count(), 0);
+  };
+  await revisit(".story");
+  await page.locator(".story h2 button").click();
+  await revisit(".prose");
+  assert.match(await page.locator(".prose").textContent(), /Old text/);
+  assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /Old text/);
+  await page.locator(".reading-bar #nav button").click();
+  await page.getByRole("tab").last().click();
+  await revisit(".material");
+  await page.getByLabel("Refresh", { exact: true }).click();
+  await page.waitForFunction(() => document.querySelector("main").getAttribute("aria-busy") === "false");
+  assert.equal(runtime.requests.at(-1).params.name, "list_reference_materials");
+  await page.locator(".material").waitFor();
+});
+
+test("desk removes stale content on access loss and retries without the cache", async (t) => {
+  const runtime = fixture();
+  const page = await openPlugin(browser, { surface: "desk", runtime });
+  t.after(() => page.close());
+  await page.locator(".story").waitFor();
+  runtime.options.now += 31_000;
+  runtime.options.accessDenied = true;
+  await page.reload();
+  await page.getByRole("alert").waitFor();
+  assert.equal(await page.locator(".story").count(), 0);
+  runtime.options.accessDenied = false;
+  runtime.options.articles = [{ id: "doc", name: "After reconnecting", type: "document" }];
+  await page.getByText("Retry").click();
+  await page.getByText("After reconnecting", { exact: true }).waitFor();
+});
+
+for (const changeTab of [false, true]) {
+  test("slow desk refresh " + (changeTab ? "respects newer navigation" : "updates visible results"), { timeout: 12000 }, async (t) => {
+    const runtime = fixture();
+    const page = await openPlugin(browser, { surface: "desk", runtime });
+    t.after(() => page.close());
+    await page.locator(".story").waitFor();
+    runtime.options.now += 31_000;
+    runtime.options.articles = [{ id: "doc", name: "Updated article", type: "document" }];
+    const call = runtime.desk;
+    const paused = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    const finished = Promise.withResolvers();
+    runtime.desk = async (tool, args) => {
+      if (!args.background) return call(tool, args);
+      paused.resolve();
+      await gate.promise;
+      const result = await call(tool, args);
+      finished.resolve();
+      return result;
+    };
+    await page.reload();
+    await page.locator(".story").waitFor();
+    assert.equal(await page.locator(".story h2").textContent(), "Draft");
+    assert.equal(await page.locator(".progress").count(), 0);
+    await paused.promise;
+    if (changeTab) await page.getByRole("tab").nth(1).click();
+    gate.resolve();
+    await finished.promise;
+    if (changeTab) {
+      await page.waitForFunction(() => document.querySelector(".empty"));
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      assert.equal(await page.getByRole("tab").nth(1).getAttribute("aria-selected"), "true");
+    } else {
+      await page.getByText("Updated article", { exact: true }).waitFor();
+    }
+  });
+}
+
+test("desk resumes the selected workspace, library, page, reader and list position", async (t) => {
+  const page = await openPlugin(browser, { surface: "desk", stories, width: 620, height: 420 });
+  t.after(() => page.close());
+  await page.locator("#picker-workspace").click();
+  await page.getByRole("option").last().click();
+  await page.evaluate(() => (window.demo.moreArticles = true));
+  await page.locator("#picker-library").click();
+  await page.getByRole("option").last().click();
+  await page.getByText("Next page").click();
+  await page.getByText("Previous page").waitFor();
+  await page.locator(".story h2 button").last().click();
+  await page.locator(".prose").waitFor();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("musecanto.navigation.author")));
+  assert.ok(saved.listScroll > 100);
+  assert.doesNotMatch(JSON.stringify(saved), /Street|Original text/);
+  await page.addInitScript(() => window.addEventListener("DOMContentLoaded", () => {
+    window.demo.markdown = "New content\n\n".repeat(80);
+  }));
+  await page.goto("about:blank");
+  await page.goto("https://plugin.test/desk");
+  await page.locator(".prose").waitFor();
+  assert.match(await page.locator(".prose").textContent(), /New content/);
+  assert.deepEqual(await page.evaluate(() => demo.calls.at(-1).args), {
+    userId: "author", organizationSlug: "editorial-studio", documentId: "article-9",
+  });
+  await page.evaluate(() => window.scrollTo(0, 420));
+  await page.reload();
+  await page.waitForFunction(() => window.scrollY === 420);
+  await page.locator(".reading-bar #nav button").click();
+  await page.getByText("Previous page").waitFor();
+  assert.equal(await page.evaluate(() => window.scrollY), saved.listScroll);
+  assert.match(await page.locator("#picker-library").textContent(), /Field notes/);
+  assert.match(await page.locator("#picker-workspace").textContent(), /Editorial studio/);
+});
+
+test("a failed restore keeps the list usable and retries the original article in source mode", async (t) => {
+  const page = await openPlugin(browser, { surface: "desk" });
+  t.after(() => page.close());
+  await page.locator(".story h2 button").click();
+  await page.getByLabel("Markdown source").click();
+  await page.addInitScript(() => window.addEventListener("DOMContentLoaded", () => {
+    window.demo.fail = "read_article";
+  }));
+  await page.reload();
+  await page.getByRole("alert").waitFor();
+  assert.equal(await page.locator(".story h2 button").isEnabled(), true);
+  await page.locator("#retry").click();
+  await page.locator("pre.manuscript").waitFor();
+  assert.equal(await page.evaluate(() => demo.calls.filter((c) => c.name === "read_article").length), 2);
+});
+
+test("desk restores submitted searches independently for references and articles", async (t) => {
+  const page = await openPlugin(browser, { surface: "desk" });
+  t.after(() => page.close());
+  const search = page.locator("#article-search");
+  await search.fill("spring");
+  await search.press("Enter");
+  await page.locator(".empty").waitFor();
+  await page.getByRole("tab").last().click();
+  await page.locator(".material").waitFor();
+  await search.fill("canal");
+  await search.press("Enter");
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("musecanto.navigation.author")).refsQuery === "canal");
+  await page.reload();
+  await page.locator(".material").waitFor();
+  assert.equal(await search.inputValue(), "canal");
+  await page.getByRole("tab").first().click();
+  assert.equal(await search.inputValue(), "spring");
+});
 
 test("library glyphs, book fallback and low-profile focus styles", async (t) => {
   const page = await openPlugin(browser, {
@@ -329,6 +650,30 @@ test("library glyphs, book fallback and low-profile focus styles", async (t) => 
   await fits(page);
 });
 
+for (const [width, height] of [[1162, 835], [1175, 422], [320, 520]]) {
+  test("desk centers the cold start spinner at " + width + "x" + height, async (t) => {
+    const page = await openPlugin(browser, { surface: "desk", width, height, pending: true });
+    t.after(() => page.close());
+    const spinner = await page.locator(".loading svg").boundingBox();
+    assert.ok(Math.abs(spinner.y + spinner.height / 2 - height / 2) < 1);
+    assert.ok(Math.abs(spinner.x + spinner.width / 2 - width / 2) < 1);
+    assert.ok((await page.locator(".welcome").boundingBox()).y < 30);
+    await fits(page);
+  });
+}
+
+test("new chat picker keeps its opening height even with only one result", async (t) => {
+  const page = await openPlugin(browser, { surface: "start-picker", width: 360, pending: true });
+  t.after(() => page.close());
+  await page.locator(".quick .loading").waitFor();
+  const before = await page.locator("main").boundingBox();
+  await page.waitForFunction(() => !!window.demo.resume);
+  await page.evaluate(() => { window.demo.pending = false; window.demo.resume(); });
+  await page.locator(".picker-results").waitFor();
+  assert.equal(before.height, 448);
+  assert.equal((await page.locator("main").boundingBox()).height, before.height);
+});
+
 test("compact picker bounds, independent scrolling and returning to the same result", async (t) => {
   const page = await openPlugin(browser, {
     surface: "picker",
@@ -349,7 +694,7 @@ test("compact picker bounds, independent scrolling and returning to the same res
     assert.ok(Math.abs(spinner[axis] + spinner[size] / 2 - area[axis] - area[size] / 2) < 1);
   }
   assert.equal(await page.locator('[data-slot="skeleton"]').count(), 0);
-  assert.ok((await page.locator("main").boundingBox()).height < 110);
+  assert.equal(area.height, 365);
   assert.equal(await page.locator(".compact-head").count(), 0);
   await page.evaluate(() => {
     window.demo.pending = false;
@@ -357,7 +702,7 @@ test("compact picker bounds, independent scrolling and returning to the same res
   });
   const list = page.locator(".picker-results");
   await list.waitFor();
-  assert.ok((await page.locator("main").boundingBox()).height <= 365);
+  assert.equal((await page.locator("main").boundingBox()).height, area.height);
   assert.equal(await page.locator("#picker-library .library-emoji").textContent(), "⛩️");
   const search = await page.locator("#article-search").boundingBox();
   await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
@@ -566,8 +911,11 @@ for (const options of [
     await page.locator(".story [aria-pressed=true]").waitFor();
     await page.locator(".story h2 button").click();
     await page.locator(".prose").waitFor();
+    await page.reload();
+    await page.locator(".prose").waitFor();
     await fits(page);
     await page.locator(".reading-bar #nav button").click();
+    assert.equal(await page.getByRole("tab").nth(1).getAttribute("aria-selected"), "true");
     await page.getByRole("tab").last().click();
     await page.locator(".material").waitFor();
     await fits(page);
@@ -740,7 +1088,7 @@ test("desk autosaves locally, restores the draft and asks for explicit review", 
   await page.getByLabel("Article title").fill("My draft");
   await page.getByLabel("Article body").fill("A line of text");
   await page.reload();
-  await page.getByRole("button", { name: "Resume draft" }).click();
+  await page.getByLabel("Article body").waitFor();
   assert.equal(await page.getByLabel("Article body").inputValue(), "A line of text");
   await page.getByRole("button", { name: "Preview before saving" }).click();
   await page.locator(".preview").waitFor();
@@ -748,6 +1096,15 @@ test("desk autosaves locally, restores the draft and asks for explicit review", 
     "article_picker",
     "propose_article",
   ]);
+  await page.addInitScript(() => window.addEventListener("DOMContentLoaded", () => {
+    window.demo.proposal = {
+      proposalId: "draft-review", label: "Create article", organizationSlug: "personal",
+      title: "My draft", text: "A line of text",
+    };
+  }));
+  await page.reload();
+  await page.locator(".preview").waitFor();
+  assert.deepEqual(await page.evaluate(() => demo.calls.map((c) => c.name)), ["article_picker"]);
   await page.getByRole("button", { name: "Create article" }).click();
   await page.locator(".receipt").waitFor();
   assert.deepEqual(await page.evaluate(() => window.demo.calls.at(-1)), {

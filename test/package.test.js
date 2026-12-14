@@ -30,7 +30,10 @@ test("the installed package contains every declared entry, view, locale and guid
   ]) {
     const contribution = manifest.mcpApps.host.contributions.find((item) => item.id === id);
     assert.equal(contribution.position, position);
-    if (position === "composer.toolbar") assert.equal(contribution.presentation, "popover");
+    if (position === "composer.toolbar") {
+      assert.equal(contribution.presentation, "popover");
+      assert.equal(contribution.title, "✎ MuseCanto");
+    }
     const view = manifest.mcpApps.host.views.find((item) => item.id === contribution.view);
     assert.equal(view.scope, scope);
     assert.ok(ui.resources.some((resource) => resource.uri === view.resourceUri));

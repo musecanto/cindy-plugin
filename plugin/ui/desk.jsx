@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUpRight,
@@ -207,6 +207,67 @@ function Story({ article, book, featured, starred, onStar, read, keep, busy }) {
   );
 }
 
+async function loadReferences(base, query, previous) {
+  const offset = previous?.nextOffset ?? 0;
+  const page = await request("list_materials", { ...base, query: query || undefined, offset });
+  return { ...page, offset, items: previous ? [...previous.items, ...page.items] : page.items };
+}
+
+async function restoreDesk(args, isCurrent = () => true) {
+  const { navigation: saved, cached, ...data } = await request("article_picker", args);
+  const scope = {
+    userId: data.userId, organizationSlug: data.organizationSlug,
+    ...(args.background && { background: true }),
+  };
+  const page = { data, tab: saved?.tab === "stars" ? "stars" : "articles", stale: cached?.stale };
+  if (!saved || !isCurrent()) return page;
+  try {
+    if (saved.tab === "refs") {
+      let refs = cached?.materials ?? await loadReferences(scope, saved.refsQuery);
+      while (isCurrent() && refs.nextOffset > refs.offset && refs.nextOffset <= saved.refsOffset)
+        refs = await loadReferences(scope, saved.refsQuery, refs);
+      page.refs = refs;
+      page.tab = "refs";
+      const item = refs.items.find((m) => m.kind === "epub" && m.id === saved.materialId);
+      if (item) page.book = { item, scroll: saved.listScroll };
+    }
+    if (saved.view === "reader" && saved.documentId) {
+      const reader = cached?.reader ?? await request("read_article", { ...scope, documentId: saved.documentId });
+      page.view = { ...reader, raw: saved.raw === true };
+    } else if (saved.view === "draft" && !data.pending && data.books.length) {
+      page.view = { kind: "draft" };
+    } else if (saved.proposalId && saved.proposalId === data.pending?.proposalId) {
+      page.view = { kind: "preview" };
+    }
+  } catch (error) {
+    if (error.resetDesk) throw error;
+    // Keep the freshly authorized list usable if the individual item disappeared.
+    page.error = error;
+  }
+  if (page.view) page.view.scroll = saved.listScroll;
+  page.scroll = page.view || page.book ? saved.scroll : saved.listScroll ?? saved.scroll;
+  return page;
+}
+
+function DeskStart({ error, notice }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    // Avoid building the landscape or flashing a spinner on a quick cache hit.
+    const timer = setTimeout(() => setVisible(true), 150);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!visible && !error) return null;
+  return (
+    <main className="desk starting">
+      <div className="welcome">
+        <Landscape />
+        <Brand />
+      </div>
+      {notice}
+    </main>
+  );
+}
+
 function Desk() {
   const op = useRequest();
   const [openBook, setOpenBook] = useState(null);
@@ -215,35 +276,115 @@ function Desk() {
   const [view, setView] = useState(null);
   const [stars, setStars] = useState([]);
   const [refs, setRefs] = useState();
+  const restoreScroll = useRef(null);
+  const refreshTarget = useRef(null);
+  const [refreshError, setRefreshError] = useState(null);
   const [layout, setLayout] = useState(() =>
     localStorage.getItem("musecanto.layout") === "list" ? "list" : "grid",
   );
   const [message, setMessage] = useState("");
   const base = { userId: data?.userId, organizationSlug: data?.organizationSlug };
   const book = { ...base, bookId: data?.bookId };
+  useLayoutEffect(() => {
+    if (!data?.organizationSlug) return;
+    if (restoreScroll.current != null) {
+      window.scrollTo(0, restoreScroll.current);
+      restoreScroll.current = null;
+    }
+    // Preserve the original destination until a failed restore is retried or dismissed.
+    if (op.busy || op.error) return;
+    // Persist only navigation metadata. The resident cache lives in memory.
+    const location = {
+      defaultSlug: data.defaultSlug,
+      organizationSlug: data.organizationSlug,
+      bookId: data.bookId,
+      query: data.query,
+      offset: data.offset,
+      tab,
+      refsQuery: refs?.query,
+      refsOffset: refs?.offset,
+      materialId: openBook?.item.id,
+      view: view?.kind,
+      documentId: view?.kind === "reader" ? view.article.id : undefined,
+      raw: view?.raw,
+      proposalId: view?.kind === "preview" ? data.pending?.proposalId : undefined,
+      listScroll: openBook?.scroll ?? view?.scroll,
+    };
+    function save() {
+      try {
+        localStorage.setItem(
+          "musecanto.navigation." + data.userId,
+          JSON.stringify({ ...location, scroll: window.scrollY }),
+        );
+      } catch {
+        // Navigation is optional when local storage is full.
+      }
+    }
+    save();
+    window.addEventListener("scrollend", save);
+    window.addEventListener("pagehide", save);
+    return () => {
+      window.removeEventListener("scrollend", save);
+      window.removeEventListener("pagehide", save);
+    };
+  }, [data, tab, refs, view, openBook, op.busy, op.error]);
+
+  function showPage(page, background = false) {
+    if (!background || page.data.organizationSlug !== data?.organizationSlug)
+      restoreScroll.current = page.scroll ?? 0;
+    refreshTarget.current = page.stale ? page.data : null;
+    setData(page.data);
+    setTab(page.tab);
+    setRefs(page.refs);
+    setOpenBook(page.book);
+    setView(page.view);
+    setMessage("");
+    setStars(load(keyFor("stars", page.data), []));
+  }
+  function discardPage() {
+    setData(null);
+    setOpenBook(null);
+    setView(null);
+    setRefs(null);
+    setStars([]);
+  }
   function browse(args) {
+    setRefreshError(null);
     op.run(async () => {
-      const result = await request("article_picker", args);
-      setData(result);
-      setTab("articles");
-      setView(null);
-      setMessage("");
-      setRefs(null);
-      setStars(load(keyFor("stars", result), []));
-      window.scrollTo(0, 0);
+      try {
+        const page = await restoreDesk(args);
+        showPage(page);
+        if (page.error) throw page.error;
+      } catch (error) {
+        if (error.resetDesk && args.resume) discardPage();
+        throw error;
+      }
     });
   }
   useEffect(() => {
-    browse({});
-  }, []);
-  function references(query, offset = 0) {
-    op.run(async () => {
-      const result = await request("list_materials", {
-        ...base,
-        query: query || undefined,
-        offset,
+    if (!data || op.busy || refreshTarget.current !== data) return;
+    refreshTarget.current = null;
+    let current = true;
+    // A late refresh must never undo navigation, reader changes or a new request.
+    restoreDesk({ resume: true, userId: data.userId, background: true }, () => current)
+      .then((page) => {
+        if (!current) return;
+        showPage(page, true);
+        if (page.error) throw page.error;
+      })
+      .catch((error) => {
+        if (!current) return;
+        if (error.resetDesk) discardPage();
+        setRefreshError({ message: error.message, retry: () => browse({ resume: true }) });
       });
-      setRefs({ ...result, items: offset ? [...refs.items, ...result.items] : result.items });
+    return () => { current = false; };
+  }, [data, tab, refs, view, openBook, op.busy]);
+  useEffect(() => {
+    browse({ resume: true, allowCache: true });
+  }, []);
+  function references(query, previous) {
+    op.run(async () => {
+      setRefs(await loadReferences(base, query, previous));
       setTab("refs");
       setMessage("");
     });
@@ -285,15 +426,15 @@ function Desk() {
   function back() {
     if (op.busy) return;
     op.clear();
+    restoreScroll.current = view?.scroll || 0;
     setView(null);
     setMessage("");
-    requestAnimationFrame(() => window.scrollTo(0, view?.scroll || 0));
   }
   function preview(draft) {
     op.run(async () => {
       const pending = await request("propose_article", { ...base, ...draft });
       setData({ ...data, pending });
-      setView({ kind: "preview" });
+      setView({ kind: "preview", scroll: view.scroll });
       window.scrollTo(0, 0);
     });
   }
@@ -331,14 +472,18 @@ function Desk() {
   if (openBook) {
     const { item, scroll } = openBook;
     const key = readingKey(base, item);
+    const version = JSON.stringify([item.epubName, item.updatedAt]);
     return (
       <ReferenceReader
+        key={key + version}
         item={item}
         storageKey={key}
-        load={(offset) => request("read_epub", { ...base, materialId: item.id, offset })}
+        load={(offset, downloadId, retry) => request("read_epub", {
+          ...base, materialId: item.id, version, offset, downloadId, retry,
+        })}
         back={() => {
+          restoreScroll.current = scroll || 0;
           setOpenBook(null);
-          requestAnimationFrame(() => window.scrollTo(0, scroll));
         }}
         workspace={{
           scope: base,
@@ -384,17 +529,15 @@ function Desk() {
       />
     );
   }
-  const error = <Notice {...op} initial={!data} />;
-  if (!data)
-    return (
-      <main className="desk">
-        <div className="welcome">
-          <Landscape />
-          <Brand />
-        </div>
-        <Notice {...op} initial clear={null} />
-      </main>
-    );
+  const error = (
+    <Notice
+      busy={!data || op.busy}
+      initial={!data}
+      error={op.error || refreshError}
+      clear={data && (() => { op.clear(); setRefreshError(null); })}
+    />
+  );
+  if (!data) return <DeskStart error={op.error || refreshError} notice={error} />;
   if (view)
     return (
       <main className="desk focused">
@@ -410,6 +553,7 @@ function Desk() {
         {view.kind === "reader" && (
           <Reader
             data={view}
+            onRawChange={(raw) => setView({ ...view, raw })}
             busy={op.busy}
             keep={() => keep(view.article)}
             back={back}
@@ -460,7 +604,7 @@ function Desk() {
           />
         )}
         <div className="actions">
-          <IconButton label={t("Refresh")} disabled={op.busy} onClick={() => browse({})}>
+          <IconButton label={t("Refresh")} disabled={op.busy} onClick={() => browse({ resume: true })}>
             <RefreshCw />
           </IconButton>
           {(data.pending || (org && !!data.books.length)) && (
@@ -469,7 +613,8 @@ function Desk() {
               onClick={() => {
                 op.clear();
                 setMessage("");
-                setView({ kind: data.pending ? "preview" : "draft" });
+                setView({ kind: data.pending ? "preview" : "draft", scroll: window.scrollY });
+                window.scrollTo(0, 0);
               }}
             >
               <PenLine />
@@ -540,7 +685,7 @@ function Desk() {
                 <Button
                   variant="outline"
                   disabled={op.busy}
-                  onClick={() => references(refs.query, refs.nextOffset)}
+                  onClick={() => references(refs.query, refs)}
                 >
                   {t("More references")}
                 </Button>

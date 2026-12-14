@@ -25,6 +25,8 @@ export async function openPlugin(
     libraries,
     maxHeight,
     pending,
+    epub,
+    runtime,
   },
 ) {
   const page = await browser.newPage({
@@ -78,13 +80,34 @@ export async function openPlugin(
           });
       };
     },
-    { locale, theme, surface, organizations, books, article, stories, maxHeight, pending },
+    { locale, theme, surface, organizations, books, article, stories, maxHeight, pending, epub },
   );
+  if (runtime && (surface === "picker" || surface === "start-picker")) {
+    await page.exposeFunction("residentPicker", (name, args) =>
+      runtime.call(name, args, surface === "picker" ? "task" : ""),
+    );
+  }
   if (surface === "desk") {
+    if (runtime) {
+      // Keep the real bundled runtime alive across webview destruction and recreation.
+      await page.exposeFunction("residentDesk", (tool, args, storage) => {
+        for (const [key, value] of Object.entries(storage)) {
+          if (key.startsWith("musecanto.navigation.")) runtime.storage.set(key, value);
+        }
+        return runtime.desk(tool, args);
+      });
+    }
     await page.addInitScript({ content: App.toString() + "; window.deskApi = new App()" });
     await page.addInitScript(() => {
       const desk = new BroadcastChannel("musecanto.desk");
       desk.onmessage = async ({ data }) => {
+        if (data.type !== "request") return;
+        desk.postMessage({ type: "received", id: data.id });
+        if (window.residentDesk) {
+          const reply = await window.residentDesk(data.tool, data.args, { ...localStorage });
+          desk.postMessage({ ...reply, id: data.id });
+          return;
+        }
         const result = await window.deskApi.callServerTool({
           name: data.tool,
           arguments: data.args,
@@ -156,11 +179,12 @@ class App {
   async callServerTool({ name, arguments: args }) {
     const d = window.demo;
     d.calls.push({ name, args });
+    if (window.residentPicker && name !== "cindy.ui.draft") return window.residentPicker(name, args);
     if (d.pending)
       await new Promise((resolve) => {
         d.resume = resolve;
       });
-    if (d.fail) {
+    if (d.fail === true || d.fail === name) {
       d.fail = false;
       return { isError: true, content: [{ text: "Temporary connection error" }] };
     }
@@ -184,10 +208,13 @@ class App {
         d.revision = Number(revision) + 1;
         return reply({ revision: String(d.revision) });
       }
-      case "article_picker":
+      case "article_picker": {
+        const navigation = args.resume && JSON.parse(localStorage.getItem("musecanto.navigation.author"));
+        if (navigation) args = navigation;
         return {
           structuredContent: {
             kind: "picker",
+            navigation,
             userId: "author",
             organizations: d.organizations,
             organizationSlug: args.organizationSlug ?? "personal",
@@ -205,11 +232,13 @@ class App {
                   updatedAt: new Date(2026, 10, 22 - i * 2).toISOString(),
                 })) || [article],
             writable: !d.readOnly,
-            offset: 0,
-            nextOffset: null,
+            offset: args.offset ?? 0,
+            nextOffset: !args.offset && d.moreArticles ? 10 : null,
             query: args.query,
+            pending: d.proposal,
           },
         };
+      }
       case "prefer_article":
         return { structuredContent: { kind: "preferred" } };
       case "remember_article":
@@ -277,6 +306,7 @@ class App {
         return {
           structuredContent: {
             kind: "materials",
+            query: args.query,
             attached: args.attached,
             organizationSlug: args.organizationSlug,
             target: article,

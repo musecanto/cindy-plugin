@@ -38,8 +38,11 @@ async function call(name, args = {}) {
     { name, arguments: args },
     { signal: controller.signal, timeout: 120000 },
   );
-  if (result.isError || !result.structuredContent)
-    throw new Error(result.content?.[0]?.text || t("Operation failed"));
+  if (result.isError || !result.structuredContent) {
+    const error = new Error(result.content?.[0]?.text || t("Operation failed"));
+    error.accessLost = result.structuredContent?.accessLost;
+    throw error;
+  }
   return result.structuredContent;
 }
 
@@ -232,6 +235,7 @@ function Card() {
     focus?.focus({ preventScroll: true });
   }, [data]);
   const quick = source === "picker" || source === "start-picker";
+  const refreshing = useRef();
   const [added, setAdded] = useState(new Set());
   const [canInsert, setCanInsert] = useState(false);
   const [guide, setGuide] = useState(null);
@@ -252,7 +256,16 @@ function Card() {
   }
   function display(name, args) {
     op.run(async () => {
-      const next = await call(name, args);
+      let next;
+      try {
+        next = await call(name, args);
+      } catch (error) {
+        if (!error.accessLost || name !== "article_picker") throw error;
+        setData(null);
+        setGuide(null);
+        setFailure({ message: error.message, retry: () => display(name, { cache: "resume" }) });
+        return;
+      }
       show(next);
       if (["saved", "bound"].includes(next.kind)) {
         await app
@@ -268,6 +281,34 @@ function Card() {
       }
     });
   }
+  useEffect(() => {
+    if (!quick || !data?.stale || op.busy || refreshing.current === data) return;
+    refreshing.current = data;
+    let current = true;
+    const { userId, organizationSlug, bookId, query, offset } = data;
+    const args = { userId, organizationSlug, bookId, query, offset, cache: "refresh" };
+    call("article_picker", args)
+      .then((page) => {
+        if (!current || controller.signal.aborted) return;
+        // Preserve the search field, scroll position and focused rows. The new
+        // page owns membership and order, so deleted items disappear as well.
+        const previous = new Map(data.items.map((item) => [item.id, item]));
+        const items = page.items.map((item) => {
+          const old = previous.get(item.id);
+          return old && JSON.stringify(old) === JSON.stringify(item) ? old : item;
+        });
+        setData({ ...page, items });
+      })
+      .catch((error) => {
+        if (!current || controller.signal.aborted) return;
+        if (error.accessLost) setData(null);
+        setFailure({
+          message: error.message,
+          retry: () => display("article_picker", error.accessLost ? { cache: "resume" } : args),
+        });
+      });
+    return () => { current = false; };
+  }, [quick, data, op.busy]);
   useEffect(() => {
     function theme() {
       const context = app.getHostContext() || {};
@@ -300,8 +341,8 @@ function Card() {
       .then(() => {
         theme();
         const id = app.getHostContext()?.cindy?.source?.viewId;
-        setSource(id);
-        if (id === "picker" || id === "start-picker") display("article_picker");
+        setSource(id ?? null);
+        if (id === "picker" || id === "start-picker") display("article_picker", { cache: "resume" });
         if (id === "article") display("task_overview");
       })
       .catch((error) =>
@@ -311,7 +352,7 @@ function Card() {
         }),
       );
   }, []);
-  const pick = (args) => display("article_picker", args);
+  const pick = (args) => display("article_picker", quick ? { ...args, cache: "select" } : args);
   const open = (url) => op.run(() => app.openLink({ url }));
   const decide = (tool, p) => display(tool, { proposalId: p.proposalId });
   const choose = (a) => display("bind_article", articleArgs(data, a));
@@ -368,6 +409,8 @@ function Card() {
   const current = data?.article,
     candidate = data?.candidate,
     kind = data?.kind;
+  // Wait for Cindy to identify the surface before the first auto-resize measurement.
+  if (source === undefined && !data && !failure) return null;
   return (
     <main className={"compact " + (quick ? "quick" : "task")} aria-busy={op.busy}>
       {kind !== "reader" && (data || failure || op.error) && (
@@ -426,7 +469,7 @@ function Card() {
         busy={!data || op.busy}
         error={op.error || failure}
         initial={!data}
-        clear={data && op.clear}
+        clear={data && (() => { setFailure(null); op.clear(); })}
       />
       {browsing && (
         <Picker

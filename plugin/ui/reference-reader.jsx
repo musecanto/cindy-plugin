@@ -1,16 +1,22 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, BookOpen } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "./components/button";
 import { BookReader } from "./book-reader";
-import { parseBook } from "./epub";
+import { coverPreview, parseBook } from "./epub";
 import { materialTitle, openJournal } from "./reading-state";
 import { t } from "../../i18n/runtime.js";
-async function readReference(item, load, progress, cancelled) {
+async function readReference(item, load, progress, showCover, cancelled, retry) {
+  const downloadId = crypto.randomUUID();
+  let preview, hasCover = false;
+  let cached = false;
   let bytes,
     offset = 0;
   const invalid = () => new Error(t("Incomplete EPUB download."));
   do {
-    const { chunks } = await load(offset);
+    const start = offset;
+    const batch = await load(offset, downloadId, retry);
+    const { chunks } = batch;
+    cached = batch.cached === true;
     if (cancelled()) return;
     if (!chunks?.length) throw invalid();
     for (const chunk of chunks) {
@@ -31,30 +37,57 @@ async function readReference(item, load, progress, cancelled) {
       for (let i = 0; i < part.length; i++) bytes[offset++] = part.charCodeAt(i);
       progress(Math.round((100 * offset) / size));
     }
+    if (offset < bytes.length && !hasCover) {
+      preview ??= coverPreview((src) => {
+        hasCover = !!src;
+        showCover(src);
+      });
+      preview(bytes.subarray(start, offset));
+    }
   } while (offset < bytes.length);
-  return parseBook(
+  const result = await parseBook(
     new File([bytes], item.epubName || "book.epub", { type: "application/epub+zip" }),
   );
+  if (!cached && !hasCover && !cancelled()) showCover(result.cover());
+  return { result, cached };
 }
 export function ReferenceReader({ item, load, storageKey, back, workspace }) {
   const [book, setBook] = useState();
+  const [cover, setCover] = useState(null);
   const [percent, setPercent] = useState(0);
   const [failure, setFailure] = useState("");
+  const [visible, setVisible] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
+    const timer = setTimeout(() => setVisible(true), 180);
+    setVisible(false);
+    setCover(null);
     setFailure("");
     setPercent(0);
-    readReference(item, load, setPercent, () => cancelled)
-      .then(async (result) => {
+    readReference(item, load, setPercent, setCover, () => cancelled, attempt > 0)
+      .then(async (opened) => {
         if (cancelled) return;
-        const session = await openJournal(storageKey, workspace);
-        if (!cancelled) setBook({ result, session });
+        const { result, cached } = opened;
+        const session = await openJournal(storageKey, workspace, cached, (error) => {
+          if (cancelled) return;
+          setBook(null);
+          setFailure(error.message);
+        });
+        clearTimeout(timer);
+        if (!cancelled) {
+          setCover(null);
+          setBook({ result, session });
+        }
       })
       .catch((error) => {
-        if (!cancelled) setFailure(error.message || t("Operation failed"));
+        if (!cancelled) {
+          setCover(null);
+          setFailure(error.message || t("Operation failed"));
+        }
       });
     return () => {
+      clearTimeout(timer);
       cancelled = true;
     };
   }, [attempt, storageKey]);
@@ -76,6 +109,7 @@ export function ReferenceReader({ item, load, storageKey, back, workspace }) {
         workspace={workspace}
       />
     );
+  if (!visible && !failure) return null;
   return (
     <main className="opening-book">
       <Button variant="ghost" onClick={back}>
@@ -83,7 +117,17 @@ export function ReferenceReader({ item, load, storageKey, back, workspace }) {
         {t("Back to references")}
       </Button>
       <section aria-live="polite">
-        <BookOpen size={30} />
+        {cover && !failure && (
+          <img
+            className="opening-cover"
+            src={cover}
+            alt=""
+            decoding="async"
+            hidden
+            onLoad={(event) => { event.currentTarget.hidden = false; }}
+            onError={() => setCover(null)}
+          />
+        )}
         <h2>{materialTitle(item)}</h2>
         {failure ? (
           <>

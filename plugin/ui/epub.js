@@ -1,4 +1,4 @@
-import { unzipSync } from "fflate";
+import { Unzip, UnzipInflate, unzipSync } from "fflate";
 import { t } from "../../i18n/runtime.js";
 
 const MiB = 1024 * 1024;
@@ -29,6 +29,91 @@ function resolve(base, href) {
     return null;
   }
 }
+function readXml(bytes) {
+  if (!bytes || bytes.length > 6 * MiB) throw invalid();
+  const src = decoder.decode(bytes);
+  if (/<!ENTITY/i.test(src)) throw invalid();
+  const doc = new DOMParser().parseFromString(
+    src.replace(/&nbsp;/g, "&#160;"),
+    "application/xml",
+  );
+  if (doc.querySelector("parsererror")) throw invalid();
+  return doc;
+}
+
+function picture(path, data) {
+  const type = path?.match(/\.(png|jpe?g|gif|webp|avif)$/i)?.[1].toLowerCase();
+  if (!type || !data?.length) return null;
+  let raw = "";
+  for (let i = 0; i < data.length; i += 16384)
+    raw += String.fromCharCode(...data.subarray(i, i + 16384));
+  return "data:image/" + (type === "jpg" ? "jpeg" : type) + ";base64," + btoa(raw);
+}
+
+// EPUB 3 declares a cover-image property. EPUB 2 points to a manifest ID
+// or a guide page containing the image. Never render the page itself.
+function coverPath(opf, pkg) {
+  const items = all(pkg, "item");
+  const id = attr(all(pkg, "meta").find((el) => attr(el, "name") === "cover"), "content");
+  const entry = items.find((el) => attr(el, "properties").split(/\s+/).includes("cover-image")) ||
+    (id && items.find((el) => attr(el, "id") === id)) ||
+    all(pkg, "reference").find((el) => attr(el, "type") === "cover");
+  return resolve(opf, attr(entry, "href"))?.path;
+}
+
+function coverPageImage(path, bytes) {
+  const doc = readXml(bytes);
+  const image = all(doc, "img")[0] || all(doc, "image")[0];
+  return resolve(path, attr(image, "src") || attr(image, "href") || attr(image, "xlink:href"))?.path;
+}
+
+const isCoverPage = (path) => /\.(x?html?|svg)$/i.test(path);
+
+// Inspect only declared entries as their bytes arrive. Out-of-order archives
+// and entries without size headers fall back to the complete book below.
+export function coverPreview(show) {
+  let wanted = "META-INF/container.xml", opf, pageRead = false;
+  const visited = new Set();
+  const stream = new Unzip((file) => {
+    if (!wanted || file.name !== wanted) return;
+    const path = wanted;
+    const size = file.originalSize;
+    if (visited.has(path) || !size || size > 6 * MiB) throw invalid();
+    visited.add(path);
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    file.ondata = (error, part, final) => {
+      if (error || offset + part.length > size) throw invalid();
+      bytes.set(part, offset);
+      offset += part.length;
+      if (!final) return;
+      if (offset !== size) throw invalid();
+      if (!opf) {
+        opf = attr(all(readXml(bytes), "rootfile")[0], "full-path");
+        wanted = opf;
+      } else if (path === opf) {
+        wanted = coverPath(opf, readXml(bytes));
+      } else if (!pageRead && isCoverPage(path)) {
+        pageRead = true;
+        wanted = coverPageImage(path, bytes);
+      } else {
+        wanted = null;
+        show(picture(path, bytes));
+      }
+    };
+    file.start();
+  });
+  stream.register(UnzipInflate);
+  return (chunk) => {
+    try {
+      for (let i = 0; wanted && i < chunk.length; i += 16384)
+        stream.push(chunk.subarray(i, i + 16384));
+    } catch {
+      wanted = null; // A broken optional cover must not interrupt reading.
+    }
+  };
+}
+
 function unpack(bytes) {
   let inflated = 0,
     count = 0;
@@ -55,17 +140,7 @@ export async function parseBook(file) {
     throw invalid();
   }
   if (decoder.decode(files.mimetype).trim() !== "application/epub+zip") throw invalid();
-  function xml(path) {
-    if (!files[path] || files[path].length > 6 * MiB) throw invalid();
-    const src = decoder.decode(files[path]);
-    if (/<!ENTITY/i.test(src)) throw invalid();
-    const doc = new DOMParser().parseFromString(
-      src.replace(/&nbsp;/g, "&#160;"),
-      "application/xml",
-    );
-    if (doc.querySelector("parsererror")) throw invalid();
-    return doc;
-  }
+  const xml = (path) => readXml(files[path]);
   const opf = attr(all(xml("META-INF/container.xml"), "rootfile")[0], "full-path");
   const pkg = xml(opf);
   const items = all(pkg, "item");
@@ -138,14 +213,15 @@ export async function parseBook(file) {
           .replace(/\.[^.]+$/, ""),
       }),
     );
-  function picture(path) {
-    const data = files[path];
-    const type = path?.match(/\.(png|jpe?g|gif|webp|avif)$/i)?.[1].toLowerCase();
-    if (!type || !data) return null;
-    let raw = "";
-    for (let i = 0; i < data.length; i += 16384)
-      raw += String.fromCharCode(...data.subarray(i, i + 16384));
-    return "data:image/" + (type === "jpg" ? "jpeg" : type) + ";base64," + btoa(raw);
+  function cover() {
+    try {
+      let path = coverPath(opf, pkg);
+      if (isCoverPage(path)) path = coverPageImage(path, files[path]);
+      if (path && files[path]?.length <= 6 * MiB) return picture(path, files[path]);
+    } catch {
+      // The reading order remains usable without a valid cover.
+    }
+    return null;
   }
   const metadata = {
     title: label(all(pkg, "title")[0]) || file.name.replace(/\.epub$/i, ""),
@@ -193,7 +269,7 @@ export async function parseBook(file) {
           attr(node, "src") || attr(node, "href") || attr(node, "xlink:href"),
         )?.path;
         if (!src) return;
-        if (!images.has(src)) images.set(src, picture(src));
+        if (!images.has(src)) images.set(src, picture(src, files[src]));
         if (!images.get(src)) return;
         el = document.createElement("img");
         el.alt = attr(node, "alt");
@@ -266,5 +342,5 @@ export async function parseBook(file) {
       number++;
     }
   }
-  return { metadata, toc, chapter, progress, searchSection };
+  return { metadata, toc, chapter, progress, searchSection, cover };
 }
