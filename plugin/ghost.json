@@ -5,8 +5,8 @@
   "name": "MuseCanto",
   "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
   "whenToUse": "Use for MuseCanto articles, drafting, references and reviewed edits. For @MuseCanto text references, pass the bracketed mc- code to resolve_article as query.",
-  "version": "0.9.4",
-  "releaseNotes": "Show the book’s embedded cover while opening an EPUB. Books without a usable cover show only the title and loading progress.",
+  "version": "0.9.5",
+  "releaseNotes": "Browse EPUB chapters, bookmarks and search results in a cleaner sidebar with clearer chapter levels and a scrollbar at the right edge.",
   "mainView": {
     "title": "MuseCanto",
     "icon": "folder",

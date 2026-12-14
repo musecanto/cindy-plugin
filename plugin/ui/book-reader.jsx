@@ -173,65 +173,65 @@ function Contents({ book, marks, current, visit, close }) {
   }
   const saved = mode === "marks";
   const search = mode === "text";
-  const prompt = search ? t("Search book text") : t("Find a chapter");
+  const prompt = search ? t("Search book text") : saved ? t("Find a bookmark") : t("Find a chapter");
   const list = useRef();
-  useEffect(() => {
-    if (!query && mode === "toc")
-      list.current.querySelector('[aria-current="location"]')?.scrollIntoView({ block: "nearest" });
+  useLayoutEffect(() => {
+    if (query || mode !== "toc") return;
+    const row = list.current.querySelector('[aria-current="location"]');
+    if (!row) return;
+    const area = list.current.getBoundingClientRect();
+    const selected = row.getBoundingClientRect();
+    if (selected.top < area.top || selected.bottom > area.bottom)
+      row.scrollIntoView({ block: "center" });
   }, [current, query, mode]);
   const items = (saved ? marks : book.toc).filter((item) =>
     item.title.toLowerCase().includes(query.trim().toLowerCase()),
   );
   return (
     <aside className="book-contents">
-      <div className="line">
-        <div className="actions">
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-pressed={mode === "toc"}
-            onClick={() => switchMode("toc")}
-          >
-            {t("Contents")}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-pressed={saved}
-            onClick={() => switchMode("marks")}
-          >
-            {t("Bookmarks")} · {marks.length}
-          </Button>
-          <IconButton
-            aria-pressed={search}
-            label={t("Search book text")}
-            onClick={() => switchMode("text")}
-          >
-            <Search />
-          </IconButton>
-        </div>
+      <div className="contents-modes">
+        <button aria-pressed={mode === "toc"} onClick={() => switchMode("toc")}>
+          {t("Contents")}
+        </button>
+        <button aria-pressed={saved} onClick={() => switchMode("marks")}>
+          {t("Bookmarks")}
+          {marks.length > 0 && <span> · {marks.length}</span>}
+        </button>
+        <button
+          aria-pressed={search}
+          aria-label={t("Search book text")}
+          onClick={() => switchMode("text")}
+        >
+          {t("Search")}
+        </button>
         <IconButton label={t("Close")} onClick={close}>
           <X />
         </IconButton>
       </div>
-      <Input
-        type="search"
-        key={mode}
-        autoFocus={search}
-        maxLength={200}
-        aria-label={prompt}
-        placeholder={prompt}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      <nav ref={list}>
+      <div className="contents-filter">
+        <Search aria-hidden="true" />
+        <Input
+          type="search"
+          key={mode}
+          autoFocus={search}
+          maxLength={200}
+          aria-label={prompt}
+          placeholder={prompt}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+      <nav ref={list} key={mode} data-mode={mode}>
         {search ? (
           <Matches key={query.trim()} book={book} query={query.trim()} visit={visit} />
         ) : (
           items.map((item, i) => (
             <button
               key={i}
-              style={{ paddingInlineStart: 12 + (item.depth || 0) * 14 }}
+              style={{ "--depth": Math.min(item.depth || 0, 5) }}
+              className={
+                !saved && items[i + 1]?.depth > (item.depth || 0) ? "contents-group" : undefined
+              }
               aria-current={item === current ? "location" : undefined}
               onClick={() => visit(item)}
             >

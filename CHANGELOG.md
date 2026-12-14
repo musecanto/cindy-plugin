@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.5
+
+- Refine the EPUB sidebar with clearer chapter levels, a subtle reading position marker and a scrollbar along the right edge. Keep the controls in place while browsing chapters, bookmarks and full-text matches.
+
 ## 0.9.4
 
 Highlights since the last GitHub release (v0.9.0)

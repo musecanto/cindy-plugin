@@ -284,6 +284,52 @@ test("legacy journals require a merge and retry interrupted writes after reopeni
   await p.getByText("unsent changes").waitFor({ state: "detached" });
   assert.equal(await p.locator("mark[data-note]").count(), 1);
 });
+test("EPUB sidebar keeps its controls fixed and scrolls along the divider", async (t) => {
+  const files = unzipSync(epubFixture());
+  const chapters = Array.from({ length: 45 }, (_, i) =>
+    '<li><a href="pages/b.xhtml">Chapter ' + i + '</a></li>',
+  );
+  chapters.splice(28, 0, '<li><a href="pages/a.xhtml">Current chapter</a></li>');
+  files["OPS/nav.xhtml"] = strToU8(
+    '<html><body><nav><ol><li><a href="pages/b.xhtml">Part one</a><ol>' +
+    chapters.join("") + '</ol></li></ol></nav></body></html>',
+  );
+  const page = await openPlugin(browser, {
+    surface: "desk", width: 1020, height: 600, epub: Buffer.from(zipSync(files)).toString("base64"),
+  });
+  t.after(() => page.close());
+  await openReference(page);
+  const panel = page.locator(".book-contents");
+  const list = panel.locator("nav");
+  const current = list.locator("[aria-current]");
+  await current.waitFor();
+  const bounds = await list.boundingBox();
+  const row = await current.boundingBox();
+  assert.ok(row.y > bounds.y && row.y + row.height < bounds.y + bounds.height);
+  assert.ok(await list.evaluate((el) => el.scrollTop > 0));
+  const group = list.locator("button").first();
+  assert.ok(await current.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft)) >
+    await group.evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft)));
+  const field = panel.getByRole("searchbox");
+  const initial = await field.boundingBox();
+  await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  assert.deepEqual(await field.boundingBox(), initial);
+  await page.getByLabel("Add bookmark").click();
+  for (const width of [1020, 320]) {
+    await page.setViewportSize({ width, height: 600 });
+    for (const mode of ["Bookmarks", "Search book text", "Contents"]) {
+      await panel.getByRole("button", { name: new RegExp("^" + mode) }).click();
+      assert.ok(await list.evaluate((el) => {
+        const aside = el.parentElement;
+        const right = aside.getBoundingClientRect().right - parseFloat(getComputedStyle(aside).borderRightWidth);
+        return Math.abs(el.getBoundingClientRect().right - right) < 1 && el.scrollWidth === el.clientWidth;
+      }));
+      assert.ok(await panel.evaluate((el) => el.scrollWidth === el.clientWidth));
+    }
+    await current.waitFor();
+    assert.ok(await list.evaluate((el) => el.scrollTop > 0));
+  }
+});
 test("EPUB cards open directly, sanitize markup and restore progress and bookmarks", async (t) => {
   const page = await openPlugin(browser, {
     surface: "desk", width: 320, theme: "dark", epub: epubFixture().toString("base64"),
