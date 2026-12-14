@@ -330,6 +330,115 @@ test("EPUB sidebar keeps its controls fixed and scrolls along the divider", asyn
     assert.ok(await list.evaluate((el) => el.scrollTop > 0));
   }
 });
+test("reader navigation reveals the current section and keeps book searches separate", async (t) => {
+  const chapters = [
+    "晨光里的堤岸",
+    "沿着河流出发",
+    "穿过午后的松林",
+    "湖畔的旧书店",
+    "夏天的最后一班渡船",
+    "夜航与星光",
+  ];
+  const nav =
+    '<html><body><nav role="doc-toc"><ol><li><a href="pages/a.xhtml">序言</a></li><li><a href="pages/b.xhtml">第一卷　沿河而行</a><ol>' +
+    chapters
+      .map(
+        (name, i) =>
+          '<li><a href="pages/b.xhtml#place' +
+          i +
+          '">第' +
+          (i + 1) +
+          "章　" +
+          name +
+          "</a></li>",
+      )
+      .join("") +
+    '</ol></li><li><a href="pages/b.xhtml#end">后记</a></li></ol></nav></body></html>';
+  const text =
+    "<html><body>" +
+    chapters
+      .map(
+        (name, i) =>
+          '<h1 id="place' +
+          i +
+          '">' +
+          name +
+          "</h1>" +
+          "<p>到了清晨，窗外的水面泛起微光。远处的渡船缓慢靠岸，船尾划出的波纹在芦苇丛中散开。</p>".repeat(
+            12,
+          ),
+      )
+      .join("") +
+    '<h1 id="end">后记</h1></body></html>';
+  const files = unzipSync(epubFixture());
+  files["OPS/nav.xhtml"] = strToU8(nav);
+  files["OPS/pages/b.xhtml"] = strToU8(text);
+  const page = await openPlugin(browser, {
+    surface: "desk",
+    width: 1180,
+    height: 730,
+    locale: "zh-CN",
+    epub: Buffer.from(zipSync(files)).toString("base64"),
+  });
+  t.after(() => page.close());
+  await page.evaluate(() => {
+    window.demo.material = {
+      id: "epub",
+      title: "河岸手记：从晨光里的堤岸到夜航的最后一班渡船（沿河而行的四季旅行故事与自然观察笔记，收录作者手绘地图及未公开的书信）",
+      renditionId: "r1",
+      files: [{ format: "epub" }],
+    };
+  });
+  await openReference(page);
+  const panel = page.locator(".book-contents");
+  await panel.getByText(/沿着河流出发/).click();
+  const current = panel.locator("[aria-current=location]");
+  await current.filter({ hasText: "沿着河流出发" }).waitFor();
+  const header = page.getByRole("button", { name: "查看完整书名和章节" });
+  const title = header.locator("strong");
+  assert.ok(await title.evaluate((el) => el.scrollWidth > el.clientWidth));
+  await header.click();
+  const info = page.getByRole("dialog", { name: "查看完整书名和章节" });
+  await info.waitFor();
+  assert.match(await info.textContent(), /未公开的书信/);
+  await page.keyboard.press("Escape");
+  await info.waitFor({ state: "hidden" });
+  const settings = page.getByLabel("阅读设置");
+  await settings.click();
+  const prefs = page.getByRole("dialog", { name: "阅读设置" });
+  const choice = (name) => prefs.getByRole("button", { name, exact: true });
+  await choice("暖纸").click();
+  await choice("增大 · 字号").click();
+  const size = prefs.getByRole("slider", { name: "字号" });
+  await size.press("ArrowRight");
+  assert.equal(await size.getAttribute("aria-valuenow"), "21");
+  await choice("仅章节").click();
+  await choice("完成").click();
+  assert.match(await title.textContent(), /沿着河流出发/);
+  await settings.click();
+  await choice("隐藏").click();
+  await page.keyboard.press("Escape");
+  await prefs.waitFor({ state: "hidden" });
+  assert.equal(await header.count(), 0);
+  await settings.click();
+  await choice("恢复默认").click();
+  await choice("完成").click();
+  assert.match(await title.textContent(), /未公开的书信/);
+  await page.getByLabel("添加书签").click();
+  await panel.getByText(/书签 · 1/).waitFor();
+  await panel.getByRole("button", { name: /^收起/ }).click();
+  assert.equal(await current.count(), 0);
+  await panel.getByLabel("定位当前章节").click();
+  await current.waitFor();
+  await panel.getByRole("searchbox").fill("星光");
+  assert.equal(await panel.locator("nav button").count(), 1);
+  await panel.getByLabel("搜索全书正文").click();
+  assert.equal(await panel.getByRole("searchbox").inputValue(), "星光");
+  await panel.getByLabel("清除搜索").click();
+  await panel.getByRole("searchbox").fill("清晨");
+  await panel.locator("nav mark").first().waitFor();
+  await fits(page);
+});
 test("EPUB cards open directly, sanitize markup and restore progress and bookmarks", async (t) => {
   const page = await openPlugin(browser, {
     surface: "desk", width: 320, theme: "dark", epub: epubFixture().toString("base64"),
@@ -345,9 +454,22 @@ test("EPUB cards open directly, sanitize markup and restore progress and bookmar
   await page.locator(".folio-page").evaluate((el) => (el.scrollTop = 960));
   await page.waitForFunction(() => document.querySelector("footer progress").value > 5);
   await page.getByLabel("Add bookmark").click();
+  const settings = page.getByLabel("Reading preferences");
+  await settings.click();
+  const dialog = page.getByRole("dialog", { name: "Reading preferences" });
+  await dialog.getByRole("button", { name: "Chapter", exact: true }).click();
+  assert.equal(
+    await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+    0,
+  );
+  await dialog.getByRole("button", { name: "Done" }).click();
   await fits(page);
   await page.reload();
   await page.getByLabel("Remove bookmark").waitFor();
+  assert.equal(
+    await page.getByLabel("Show full title and chapter").textContent(),
+    "The lake",
+  );
   assert.ok(Math.abs((await page.locator(".folio-page").evaluate((el) => el.scrollTop)) - 960) < 3);
   await page.keyboard.press("ArrowLeft");
   await page.locator(".typeset a").waitFor();

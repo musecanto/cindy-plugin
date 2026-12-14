@@ -1,3 +1,5 @@
+@import "./reader-preferences.css";
+
 /* Bookshelf and reading view */
 .clip-target {display:grid;gap:6px;font-size:13px}
 .clip-target select {width:100%;min-width:0;padding:8px;border:1px solid var(--stroke);border-radius:6px;background:Canvas;color:CanvasText}
@@ -417,8 +419,7 @@ main.opening-book {
   background: var(--card);
   color: var(--fg);
 }
-.folio.parchment,
-.folio .tone.parchment {
+.folio.parchment {
   --card: #f7eedc;
   --fg: #433324;
   --body: #514337;
@@ -430,8 +431,7 @@ main.opening-book {
   --on-brand: white;
   color-scheme: light;
 }
-.folio.night,
-.folio .tone.night {
+.folio.night {
   --card: #1c1d21;
   --fg: #dcd9d3;
   --body: #d0ccc5;
@@ -457,18 +457,6 @@ main.opening-book {
   border-bottom: 1px solid;
   min-height: 64px;
 }
-.folio .folio-title {
-  min-width: 0;
-  flex: 1;
-  text-align: center;
-}
-.folio-title strong {
-  display: block;
-  font-size: 14px;
-}
-.folio-title small {
-  margin-top: 1px;
-}
 .folio footer {
   border-top: 1px solid;
   justify-content: center;
@@ -486,73 +474,65 @@ main.opening-book {
   color: var(--brand);
   background: var(--tint);
 }
-.folio .type-panel {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 12px;
-  padding: 16px;
-  width: min(268px, 95vw);
-  border-radius: 15px;
-  border: 1px solid var(--stroke);
-  background: var(--card);
-  box-shadow: 0 10px 32px #0002;
-  display: grid;
-  gap: 14px;
-}
-.type-panel .line button:not([aria-label]) {
-  flex: 1;
-  padding-inline: 7px;
-  font-size: 13px;
-}
-.folio .type-panel .tone[data-slot] {
-  background: var(--card);
-  color: var(--fg);
-  border: 1px solid var(--stroke);
-}
-.folio .type-panel .tone[aria-pressed="true"] {
-  border-color: var(--brand);
-}
 .folio-body {
   display: flex;
   position: relative;
   min-height: 0;
 }
 .book-contents {
-  --inset: clamp(16px, 1.5vw, 22px);
+  --wash: color-mix(in srgb, var(--fg) 5%, transparent);
+  --selected: color-mix(in srgb, var(--brand) 11%, transparent);
+  --inset: 16px;
   container-type: inline-size;
   flex: none;
-  width: clamp(260px, 25vw, 340px);
-  background: color-mix(in srgb, var(--card) 75%, var(--hover));
-  border-right: 1px solid var(--stroke);
+  width: clamp(292px, 25vw, 352px);
   display: grid;
   grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+  background: var(--card);
+  border-right: 1px solid var(--stroke);
 }
-.folio mark {
-  background: color-mix(in srgb, var(--brand) 25%, var(--card));
-  color: inherit;
-  border-radius: 3px;
+.book-contents button {
+  cursor: pointer;
+  touch-action: manipulation;
 }
-.contents-modes {
+.book-contents button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+.book-contents svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.contents-modes,
+.contents-findRow,
+.contents-findField,
+.contents-chapterRow {
   display: flex;
   align-items: center;
-  gap: clamp(16px, 1.5vw, 20px);
-  padding: 0 8px 0 var(--inset);
+  min-width: 0;
+}
+.contents-modes {
+  gap: clamp(18px, 7cqw, 26px);
+  padding: 0 9px 0 var(--inset);
   border-bottom: 1px solid var(--stroke);
 }
-.contents-modes button[aria-pressed] {
-  min-height: 47px;
+.book-contents .contents-modes button[aria-pressed] {
+  min-height: 48px;
   white-space: nowrap;
-  padding-top: 2px;
-  border-bottom: 2px solid transparent;
   font-size: 13px;
+  font-weight: 500;
   color: var(--sub);
+  background: transparent;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
 }
-.contents-modes button[aria-pressed]:hover {
+.book-contents .contents-modes button[aria-pressed]:hover {
   color: var(--fg);
 }
-.contents-modes button[aria-pressed="true"] {
+.book-contents .contents-modes button[aria-pressed="true"] {
+  color: var(--fg);
   border-color: var(--brand);
-  color: var(--fg);
   font-weight: 600;
 }
 .contents-modes span {
@@ -560,113 +540,197 @@ main.opening-book {
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-.contents-modes [data-slot="button"] {
-  margin-left: auto;
-}
-@container (width < 310px) {
+@container (width < 325px) {
   .contents-modes:lang(en) {
     gap: 10px;
   }
-  .contents-modes:lang(en) button[aria-pressed] {
-    font-size: 12px;
-  }
-}
-@container (width < 280px) {
   .contents-modes:lang(en) span {
     display: none;
   }
+  .book-contents .contents-modes:lang(en) button[aria-pressed] {
+    font-size: 12px;
+  }
 }
-.contents-filter {
-  position: relative;
-  margin: 14px var(--inset) 10px;
-}
-.contents-filter svg {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 15px;
-  height: 15px;
+.contents-closePanel,
+.contents-findRow button,
+.contents-disclosure {
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 32px;
+  width: 32px;
+  border-radius: 8px;
   color: var(--sub);
-  pointer-events: none;
 }
-.contents-filter input {
-  height: 34px;
-  padding-inline: 33px 9px;
-  font-size: 13px;
-  border-radius: 5px;
-  border-color: transparent;
-  background: color-mix(in srgb, var(--fg) 5%, transparent);
-  box-shadow: none;
+.contents-closePanel {
+  margin-left: auto;
 }
-.contents-filter input:focus {
-  outline: none;
-  border-color: color-mix(in srgb, var(--brand) 55%, var(--stroke));
-  background: var(--card);
-}
-.book-contents nav {
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  scrollbar-color: color-mix(in srgb, var(--fg) 20%, transparent) transparent;
-  overscroll-behavior: contain;
-  padding-block: 2px 24px;
-}
-.book-contents nav > :is(small, .hint) {
-  padding: 6px var(--inset);
-}
-.book-contents nav button {
-  position: relative;
-  display: block;
-  width: 100%;
-  text-align: left;
-  color: var(--body);
-  font-size: 14px;
-  line-height: 1.55;
-  padding: 8px var(--inset);
-  padding-inline-start: calc(var(--inset) + var(--depth, 0) * 16px);
-  outline-offset: -2px;
-}
-.book-contents nav[data-mode="toc"] button {
-  text-wrap: balance;
-}
-.book-contents nav .contents-group {
-  font-weight: 600;
+.contents-closePanel:hover,
+.contents-findRow button:hover,
+.contents-disclosure:hover {
+  background: var(--wash);
   color: var(--fg);
 }
-.book-contents nav .contents-group:not(:first-child) {
-  margin-top: 10px;
+.contents-findRow {
+  gap: 6px;
+  margin: 14px 10px 10px var(--inset);
 }
-.book-contents nav[data-mode="marks"] button {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
+.contents-findField {
+  flex: 1;
+  position: relative;
 }
-.book-contents nav[data-mode="marks"] small {
-  flex: none;
-  font-variant-numeric: tabular-nums;
+.contents-findField:only-child {
+  margin-right: 6px;
 }
-.book-contents nav[data-mode="text"] button {
-  padding-block: 12px;
+.contents-findField > svg {
+  position: absolute;
+  left: 10px;
+  width: 15px;
+  pointer-events: none;
+  color: var(--sub);
+}
+.contents-findField input {
+  height: 35px;
+  width: 100%;
+  min-width: 0;
+  padding: 0 30px 0 32px;
   font-size: 13px;
+  border-radius: 9px;
+  color: var(--fg);
+  border: 1px solid transparent;
+  box-shadow: none;
+  background: var(--wash);
+}
+.contents-findField input::placeholder {
+  color: var(--sub);
+}
+.contents-findField input:focus {
+  border-color: color-mix(in srgb, var(--brand) 58%, var(--stroke));
+  outline: none;
+  box-shadow: none;
+  background: var(--card);
+}
+.contents-findField input::-webkit-search-cancel-button {
+  display: none;
+}
+.contents-findField button {
+  position: absolute;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+}
+.book-contents nav {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--fg) 18%, transparent) transparent;
+  padding: 0 7px 24px 10px;
+}
+.book-contents nav > small,
+.book-contents nav > p {
+  display: block;
+  color: var(--sub);
+  padding: 6px 10px;
+  font-size: 12px;
   line-height: 1.7;
 }
-.book-contents nav[data-mode="text"] button small {
-  margin-bottom: 4px;
+.book-contents nav > p {
+  padding: 42px 20px;
+  font-size: 13px;
+  text-align: center;
 }
-.book-contents nav button:hover {
-  background: var(--hover);
+.book-contents nav > p svg {
+  width: 24px;
+  height: 24px;
+  margin: 0 auto 12px;
 }
-.book-contents nav button[aria-current] {
+.contents-chapterRow,
+.book-contents nav > button {
+  position: relative;
+  width: 100%;
+  border-radius: 8px;
+  margin-top: 2px;
+}
+.contents-chapterRow > button:first-child,
+.book-contents nav > button {
+  text-align: start;
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  line-height: 1.6;
+  padding: 8px 11px;
+  font-size: 14px;
+  border-radius: 8px;
+}
+.contents-chapterRow[data-group="true"] {
+  font-weight: 620;
+}
+.contents-chapterRow[data-group="true"]:not(:first-child) {
+  margin-top: 10px;
+}
+.contents-disclosure {
+  margin-right: 3px;
+}
+.contents-disclosure[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.book-contents nav[data-mode="marks"] > button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.book-contents nav[data-mode="marks"] svg {
   color: var(--brand);
-  background: color-mix(in srgb, var(--brand) 6%, transparent);
+  width: 14px;
+}
+.book-contents nav[data-mode="marks"] small {
+  margin-left: auto;
+  flex: none;
+}
+.book-contents nav[data-mode="text"] > button {
+  display: block;
+  padding-block: 11px;
+  font-size: 13px;
+  line-height: 1.75;
+}
+.book-contents nav[data-mode="text"] small {
+  display: block;
+  margin-bottom: 3px;
+}
+.book-contents nav mark {
+  background: color-mix(in srgb, #efae32 35%, transparent);
+  color: inherit;
+  border-radius: 3px;
+}
+.book-contents .contents-chapterRow:hover,
+.book-contents nav > button:hover {
+  background: var(--wash);
+}
+.book-contents .contents-chapterRow:has([aria-current]),
+.book-contents nav > button[aria-current] {
+  background: var(--selected);
+  color: var(--brand);
   font-weight: 600;
 }
-.book-contents nav button[aria-current]::before {
+.book-contents .contents-chapterRow [aria-current] {
+  background: none;
+  color: inherit;
+}
+.contents-chapterRow:has([aria-current])::before,
+.book-contents nav > button[aria-current]::before {
   content: "";
   position: absolute;
-  inset: 8px auto 8px 0;
-  border-left: 2px solid currentColor;
+  inset: 9px auto 9px 0;
+  border-left: 3px solid currentColor;
+  border-radius: 3px;
+}
+.folio mark {
+  background: color-mix(in srgb, var(--brand) 25%, var(--card));
+  color: inherit;
+  border-radius: 3px;
 }
 .folio-page {
   min-width: 0;
@@ -678,7 +742,7 @@ main.opening-book {
 }
 .typeset {
   margin: auto;
-  width: min(36em, 100% - clamp(30px, 8vw, 140px));
+  width: calc(100% - clamp(30px, 8vw, 140px));
   padding: clamp(30px, 6vh, 72px) 0 12vh;
   line-height: 1.95;
   letter-spacing: 0.012em;
@@ -696,6 +760,7 @@ main.opening-book {
   font-size: 1.65em;
   margin: 0 0 1.4em;
 }
+.typeset h1:not(:first-child) { margin-top:1.8em; }
 .typeset h1:after {
   display: block;
   content: "";
@@ -776,7 +841,7 @@ main.opening-book {
     position: absolute;
     z-index: 2;
     inset: 0 auto 0 0;
-    width: min(320px, 90vw);
+    width: min(352px, 94vw);
     box-shadow: 12px 0 36px #0001;
   }
   .folio .folio-bar {

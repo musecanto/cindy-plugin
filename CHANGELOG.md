@@ -3,7 +3,11 @@
 ## 0.10.0
 
 - Open EPUB, MOBI and AZW3 books in Bookshelf, search reading notes and resume across devices.
-- Review an excerpt, optionally attach it to a draft and return to the original passage from References. Requires the MuseCanto bookshelf MCP tools.
+- Review an excerpt, optionally attach it to a draft and return to the original passage from References.
+- Search chapters, bookmarks and the full text separately. Jump back to the current chapter from the sidebar.
+- Adjust the theme, typeface, font size, column width and line height. Show the book and chapter, just the chapter, or neither. Select the header to see a long title in full.
+
+**Before upgrading**, make sure your MuseCanto server has the new Bookshelf API and MCP tools. This version replaces whole-book references with Bookshelf entries.
 
 ## 0.9.5
 

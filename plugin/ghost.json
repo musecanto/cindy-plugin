@@ -6,7 +6,7 @@
   "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
   "whenToUse": "Use for MuseCanto articles, drafting, references and reviewed edits. For @MuseCanto text references, pass the bracketed mc- code to resolve_article as query.",
   "version": "0.10.0",
-  "releaseNotes": "Open EPUB, MOBI and AZW3 books from the new Bookshelf. Find reading notes across books and return to their sources.",
+  "releaseNotes": "Read EPUB, MOBI and AZW3 books in Bookshelf. Search notes across books and attach excerpts to drafts. Search chapters, bookmarks and full text separately. Customize the page and choose what appears in the header. Requires the new Bookshelf API and MCP tools.",
   "mainView": {
     "title": "MuseCanto",
     "icon": "folder",

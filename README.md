@@ -35,6 +35,8 @@ Open **Bookshelf** and choose **Import on the web**. The web app accepts DRM-fre
 
 Select text to highlight a passage, write a note, or review an excerpt for the workspace. Open **Reading notes** to search, edit or remove annotations. Click one to jump to the passage. The card shows your chapter, reading progress and note count. With write access, saved annotations, progress and bookmarks sync per account, workspace and book. Open the same book on the web to continue. The reader refreshes when focused. Click the cloud to retry. Copy a passage with its source and comment for writing. Preferences, unfinished notes and changes in read-only mode stay on this device.
 
+Use the sidebar to search chapters, bookmarks or the full text separately. Open **Reading preferences** to adjust the theme, typeface, font size, column width and line height. The header can show both the book and chapter, just the chapter, or neither. Select a visible header to see the full title and chapter.
+
 Search **Reading notes** across books and return to the highlighted passage. When reviewing an excerpt you can also choose an article from the current list. Confirm to save a snapshot with a link back to the book.
 
 ## Development

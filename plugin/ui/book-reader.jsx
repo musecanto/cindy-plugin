@@ -9,13 +9,11 @@ import {
   ChevronLeft,
   ChevronRight,
   ListTree,
+  LocateFixed,
   NotebookPen,
   Highlighter,
-  Minus,
-  Plus,
   Search,
   TextQuote,
-  Type,
   X,
 } from "lucide-react";
 import { Button } from "./components/button";
@@ -30,71 +28,12 @@ import {
   saveDraft,
   retainExcerpt,
 } from "./reading-state";
+import { ReaderTitle, ReadingSettings, useReaderPreferences } from "./reader-preferences";
 import { BookNotes } from "./book-notes";
 import { selectedPassage, markPassages } from "./annotations";
 import { t } from "../../i18n/runtime.js";
 
-const styleKey = "musecanto.typography";
 const narrow = () => window.matchMedia("(max-width: 800px)").matches;
-function ReadingStyle({ prefs, change }) {
-  return (
-    <div className="type-panel">
-      <div className="line">
-        <strong>{t("Font size")}</strong>
-        <div className="actions">
-          <IconButton
-            label={t("Smaller text")}
-            disabled={prefs.size <= 15}
-            onClick={() => change({ size: prefs.size - 1 })}
-          >
-            <Minus />
-          </IconButton>
-          {prefs.size}
-          <IconButton
-            label={t("Larger text")}
-            disabled={prefs.size >= 30}
-            onClick={() => change({ size: prefs.size + 1 })}
-          >
-            <Plus />
-          </IconButton>
-        </div>
-      </div>
-      <div className="line">
-        {[
-          ["serif", t("Serif")],
-          ["sans", t("Sans serif")],
-        ].map(([font, name]) => (
-          <Button
-            variant="outline"
-            key={font}
-            style={{ fontFamily: "var(--" + font + ")" }}
-            aria-pressed={prefs.font === font}
-            onClick={() => change({ font })}
-          >
-            {name}
-          </Button>
-        ))}
-      </div>
-      <div className="line">
-        {[
-          ["auto", t("System")],
-          ["parchment", t("Parchment")],
-          ["night", t("Night")],
-        ].map(([tone, name]) => (
-          <Button
-            variant="ghost"
-            key={tone}
-            className={"tone " + tone}
-            aria-pressed={prefs.tone === tone}
-            onClick={() => change({ tone })}
-          >
-            {name}
-          </Button>
-        ))}
-      </div>
-    </div>
-  );
-}
 function Matches({ book, query, visit }) {
   const [items, setItems] = useState([]);
   const [done, setDone] = useState(false);
@@ -162,31 +101,80 @@ function highlight(content, match) {
   range.surroundContents(mark);
   return mark;
 }
-function Contents({ book, marks, current, visit, close }) {
+function Contents({ book, marks, current, marked, visit, close }) {
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState("toc");
-  function switchMode(next) {
-    if (next !== mode) {
-      setMode(next);
-      setQuery("");
-    }
-  }
+  const [folded, setFolded] = useState(new Set());
+  const list = useRef(null);
+  const input = useRef(null);
   const saved = mode === "marks";
   const search = mode === "text";
-  const prompt = search ? t("Search book text") : saved ? t("Find a bookmark") : t("Find a chapter");
-  const list = useRef();
+  const filter = query.trim().toLowerCase();
+  const prompt = search
+    ? t("Search book text")
+    : saved
+      ? t("Find a bookmark")
+      : t("Find a chapter");
+  function switchMode(next) {
+    if (next === mode) return;
+    if (saved || next === "marks") setQuery("");
+    setMode(next);
+  }
+  function reveal() {
+    const row = list.current?.querySelector('[aria-current="location"]');
+    row?.scrollIntoView({ block: "center" });
+  }
   useLayoutEffect(() => {
-    if (query || mode !== "toc") return;
-    const row = list.current.querySelector('[aria-current="location"]');
-    if (!row) return;
-    const area = list.current.getBoundingClientRect();
-    const selected = row.getBoundingClientRect();
-    if (selected.top < area.top || selected.bottom > area.bottom)
-      row.scrollIntoView({ block: "center" });
-  }, [current, query, mode]);
-  const items = (saved ? marks : book.toc).filter((item) =>
-    item.title.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+    if (filter || mode === "text") return;
+    const area = list.current?.getBoundingClientRect();
+    const row = list.current
+      ?.querySelector('[aria-current="location"]')
+      ?.getBoundingClientRect();
+    if (area && row && (row.top < area.top || row.bottom > area.bottom))
+      reveal();
+  }, [current, marked, filter, mode]);
+  const bookmarks = saved
+    ? marks.filter((item) => item.title.toLowerCase().includes(filter))
+    : [];
+  const rows = [];
+  if (mode === "toc") {
+    let hiddenBelow = Infinity;
+    for (const [i, entry] of book.toc.entries()) {
+      if (entry.depth > hiddenBelow) continue;
+      if (filter && !entry.title.toLowerCase().includes(filter)) continue;
+      const group = !filter && (book.toc[i + 1]?.depth ?? 0) > entry.depth;
+      const collapsed = group && folded.has(i);
+      hiddenBelow = collapsed ? entry.depth : Infinity;
+      rows.push(
+        <div className="contents-chapterRow" data-group={group} key={i}>
+          <button
+            style={{ paddingInlineStart: 14 + (filter ? 0 : entry.depth * 17) }}
+            aria-current={entry === current ? "location" : undefined}
+            onClick={() => visit(entry)}
+          >
+            {entry.title}
+          </button>
+          {group && (
+            <button
+              className="contents-disclosure"
+              aria-label={
+                (collapsed ? t("Expand") : t("Collapse")) + " · " + entry.title
+              }
+              aria-expanded={!collapsed}
+              onClick={() => {
+                const next = new Set(folded);
+                if (collapsed) next.delete(i);
+                else next.add(i);
+                setFolded(next);
+              }}
+            >
+              <ChevronRight />
+            </button>
+          )}
+        </div>,
+      );
+    }
+  }
   return (
     <aside className="book-contents">
       <div className="contents-modes">
@@ -202,49 +190,119 @@ function Contents({ book, marks, current, visit, close }) {
           aria-label={t("Search book text")}
           onClick={() => switchMode("text")}
         >
-          {t("Search")}
+          {t("Full text")}
         </button>
-        <IconButton label={t("Close")} onClick={close}>
+        <button
+          className="contents-closePanel"
+          aria-label={t("Close panel")}
+          onClick={close}
+        >
           <X />
-        </IconButton>
+        </button>
       </div>
-      <div className="contents-filter">
-        <Search aria-hidden="true" />
-        <Input
-          type="search"
-          key={mode}
-          autoFocus={search}
-          maxLength={200}
-          aria-label={prompt}
-          placeholder={prompt}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      </div>
-      <nav ref={list} key={mode} data-mode={mode}>
-        {search ? (
-          <Matches key={query.trim()} book={book} query={query.trim()} visit={visit} />
-        ) : (
-          items.map((item, i) => (
+      <div className="contents-findRow">
+        <div className="contents-findField">
+          <Search aria-hidden />
+          <Input
+            ref={input}
+            type="search"
+            key={mode}
+            autoFocus={search}
+            autoComplete="off"
+            maxLength={200}
+            aria-label={prompt}
+            placeholder={prompt}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {query && (
             <button
-              key={i}
-              style={{ "--depth": Math.min(item.depth || 0, 5) }}
-              className={
-                !saved && items[i + 1]?.depth > (item.depth || 0) ? "contents-group" : undefined
-              }
-              aria-current={item === current ? "location" : undefined}
-              onClick={() => visit(item)}
+              aria-label={t("Clear search")}
+              onClick={() => {
+                setQuery("");
+                input.current?.focus();
+              }}
             >
-              {item.title}
-              {saved && <small>{item.percent}%</small>}
+              <X />
             </button>
-          ))
+          )}
+        </div>
+        {mode === "toc" && current && (
+          <button
+            aria-label={t("Locate current chapter")}
+            title={t("Locate current chapter")}
+            onClick={() => {
+              setQuery("");
+              const next = new Set(folded);
+              let depth = current.depth;
+              for (
+                let i = book.toc.indexOf(current) - 1;
+                i >= 0 && depth > 0;
+                i--
+              ) {
+                const entry = book.toc[i];
+                if (entry && entry.depth < depth) {
+                  next.delete(i);
+                  depth = entry.depth;
+                }
+              }
+              setFolded(next);
+              requestAnimationFrame(reveal);
+            }}
+          >
+            <LocateFixed />
+          </button>
         )}
-        {!search && !items.length && (
-          <p className="hint">
-            {saved && !query
-              ? t("Bookmark a passage to return to it here.")
-              : t("No matching chapters.")}
+      </div>
+      <nav
+        ref={list}
+        key={mode}
+        data-mode={mode}
+        aria-label={
+          saved ? t("Bookmarks") : search ? t("Full text") : t("Contents")
+        }
+      >
+        {search ? (
+          filter ? (
+            <Matches
+              key={query.trim()}
+              book={book}
+              query={query.trim()}
+              visit={visit}
+            />
+          ) : (
+            <p>
+              <Search />
+              {t("Enter a word or phrase to search this book.")}
+            </p>
+          )
+        ) : saved ? (
+          bookmarks.length ? (
+            bookmarks.map((item, i) => (
+              <button
+                key={i}
+                aria-current={item === marked ? "location" : undefined}
+                onClick={() => visit(item)}
+              >
+                <Bookmark />
+                <span>{item.title}</span>
+                <small>{item.percent}%</small>
+              </button>
+            ))
+          ) : (
+            <p>
+              <Bookmark />
+              {filter
+                ? t("No matching bookmarks.")
+                : t("Bookmark a passage to return to it here.")}
+            </p>
+          )
+        ) : rows.length ? (
+          rows
+        ) : (
+          <p>
+            <ListTree />
+            {t("No matching chapters.")}
           </p>
         )}
       </nav>
@@ -292,10 +350,7 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
   const [current, setCurrent] = useState();
   const [error, setError] = useState("");
   const [drawer, setDrawer] = useState(() => !narrow() && (!journal || showBoth()));
-  const [style, setStyle] = useState(false);
-  const [prefs, setPrefs] = useState(
-    () => JSON.parse(localStorage.getItem(styleKey)) || { size: 19, font: "serif", tone: "auto" },
-  );
+  const { prefs, change } = useReaderPreferences();
   const [selection, setSelection] = useState(null);
   const [success, setSuccess] = useState(false);
   const op = useRequest();
@@ -366,12 +421,10 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
     setJournal(show);
     journalRef.current = show;
     if (show && !showBoth()) setDrawer(false);
-    setStyle(false);
     save(active.current);
   }
   function visit({ index, ratio = 0, anchor, match, noteId }) {
     if (index < 0 || index >= count) return;
-    setStyle(false);
     setSuccess(false);
     setSelection(null);
     setActiveId(noteId || null);
@@ -452,11 +505,6 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
     setMarks(next);
     save({ ...active.current, marks: next });
   }
-  function change(update) {
-    const next = { ...prefs, ...update };
-    setPrefs(next);
-    localStorage.setItem(styleKey, JSON.stringify(next));
-  }
   useLayoutEffect(() => {
     const scroller = area.current;
     const content = article.current;
@@ -481,17 +529,26 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
     content.replaceChildren(chapter.content);
     anchors.current = chapter.anchors;
     const entries = book.toc.filter((entry) => entry.index === index);
+    function measureHeadings() {
+      const origin = scroller.getBoundingClientRect().top - scroller.scrollTop;
+      return entries.map((entry) => ({
+        entry,
+        top: entry.anchor
+          ? (chapter.anchors.get(entry.anchor)?.getBoundingClientRect().top ?? Infinity) - origin
+          : -Infinity,
+      }));
+    }
+    let headings = measureHeadings();
+    const resize = new ResizeObserver(() => {
+      headings = measureHeadings();
+    });
+    resize.observe(content);
+    resize.observe(scroller);
     let frame;
     function update(fromScroll = false) {
-      const top = scroller.getBoundingClientRect().top;
       const range = scroller.scrollHeight - scroller.clientHeight;
       const ratio = range > 0 ? Math.min(1, Math.max(0, scroller.scrollTop / range)) : 0;
-      const item =
-        entries.findLast(
-          (e) =>
-            !e.anchor ||
-            (anchors.current.get(e.anchor)?.getBoundingClientRect().top ?? top) <= top + 90,
-        ) || entries[0];
+      const item = headings.findLast((row) => row.top <= scroller.scrollTop + 90)?.entry ?? entries[0];
       const text =
         item?.title ||
         (chapter.title !== "Unknown" && chapter.title) ||
@@ -534,7 +591,9 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
     };
     if (pending.length)
       Promise.allSettled(pending.map((img) => img.decode())).then(() => {
-        if (!cancelled && !touched) restore();
+        if (cancelled) return;
+        headings = measureHeadings();
+        if (!touched) restore();
       });
     window.addEventListener("pagehide", update);
     scroller.addEventListener("scroll", onScroll);
@@ -542,6 +601,7 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
     scroller.addEventListener("pointerdown", touch);
     return () => {
       cancelled = true;
+      resize.disconnect();
       window.removeEventListener("pagehide", update);
       cancelAnimationFrame(frame);
       scroller.removeEventListener("scroll", onScroll);
@@ -561,11 +621,11 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
       if (passage) setSuccess(false);
     }
     function keys(e) {
+      if (e.defaultPrevented || e.target.closest('[role="dialog"]')) return;
       if (e.key === "Escape") {
         if (proposal || op.busy) return;
         e.preventDefault();
-        if (style) setStyle(false);
-        else if (selection) window.getSelection()?.removeAllRanges();
+        if (selection) window.getSelection()?.removeAllRanges();
         else if (journal) showNotes(false);
         else if (drawer && narrow()) setDrawer(false);
         else back();
@@ -603,15 +663,11 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
           onClick={() => {
             if (!drawer && !showBoth()) showNotes(false);
             setDrawer(!drawer);
-            setStyle(false);
           }}
         >
           <ListTree />
         </IconButton>
-        <div className="folio-title">
-          <strong className="truncate">{title}</strong>
-          <small className="truncate">{caption}</small>
-        </div>
+        <ReaderTitle title={title} chapter={caption} mode={prefs.header} theme={prefs.tone} />
         <IconButton
           label={marked ? t("Remove bookmark") : t("Add bookmark")}
           aria-pressed={!!marked}
@@ -628,20 +684,14 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
           <NotebookPen />
           {!!notes.length && <span>{notes.length}</span>}
         </IconButton>
-        <IconButton
-          label={t("Reading preferences")}
-          aria-expanded={style}
-          onClick={() => setStyle(!style)}
-        >
-          <Type />
-        </IconButton>
-        {style && <ReadingStyle prefs={prefs} change={change} />}
+        <ReadingSettings prefs={prefs} change={change} />
       </header>
       <div className="folio-body">
         {drawer && (
           <Contents
             book={book}
             current={current}
+            marked={marked}
             marks={marks}
             visit={visit}
             close={() => setDrawer(false)}
@@ -652,7 +702,6 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
           ref={area}
           tabIndex={0}
           onPointerDown={() => {
-            setStyle(false);
             if (narrow()) {
               setDrawer(false);
               if (journal) showNotes(false);
@@ -667,7 +716,12 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
           <article
             className="typeset"
             ref={article}
-            style={{ fontSize: prefs.size, fontFamily: "var(--" + prefs.font + ")" }}
+            style={{
+              fontSize: prefs.size,
+              fontFamily: "var(--" + prefs.font + ")",
+              lineHeight: prefs.spacing,
+              maxWidth: prefs.width + "em",
+            }}
             onClick={(e) => {
               const mark = e.target.closest("mark[data-note]");
               if (mark) {
