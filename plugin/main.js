@@ -24,7 +24,7 @@ function sameBook(accountId, args) {
     return false;
   }
   return book.accountId === accountId && book.userId === args.userId &&
-    book.organizationSlug === args.organizationSlug && book.materialId === args.materialId &&
+    book.organizationSlug === args.organizationSlug && book.ebookId === args.ebookId &&
     book.version === args.version;
 }
 
@@ -33,9 +33,9 @@ function sameBook(accountId, args) {
 function rememberBook(accountId, args, chunks) {
   if (args.offset === 0) {
     clearBook();
-    const { userId, organizationSlug, materialId, version, downloadId } = args;
+    const { userId, organizationSlug, ebookId, version, downloadId } = args;
     epubCache = {
-      accountId, userId, organizationSlug, materialId, version, downloadId,
+      accountId, userId, organizationSlug, ebookId, version, downloadId,
       size: chunks[0].size, offset: 0, time: Date.now(), chunks: [],
     };
     epubTimer = setTimeout(clearBook, deskExpiryMs);
@@ -163,7 +163,7 @@ async function connect(callId, accountId) {
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.9.5" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.10.0" },
   });
   if (init.protocolVersion !== protocol)
     throw new Error(t("This MuseCanto MCP protocol version is unsupported."));
@@ -193,7 +193,7 @@ async function connect(callId, accountId) {
           .join(" · "),
       );
       error.code = detail?.code;
-      if (error.code === "RESOURCE_NOT_FOUND") {
+      if (error.code === "RESOURCE_NOT_FOUND" || error.code === "EBOOK_NOT_FOUND") {
         clearResults();
         error.missing = true;
       }
@@ -249,9 +249,9 @@ function deskLocation(userId, profile) {
     if (
       saved?.defaultSlug === profile.defaultSlug &&
       profile.organizations.some((org) => org.slug === saved.organizationSlug) &&
-      ["articles", "stars", "refs"].includes(saved.tab) &&
-      [saved.query, saved.refsQuery].every((q) => q == null || (typeof q === "string" && q.length <= 200)) &&
-      [saved.offset, saved.refsOffset].every((n) => n == null || (Number.isInteger(n) && n >= 0 && n <= 100000))
+      ["articles", "stars", "refs", "shelf"].includes(saved.tab) &&
+      [saved.query, saved.refsQuery, saved.shelfQuery].every((q) => q == null || (typeof q === "string" && q.length <= 200)) &&
+      [saved.offset, saved.refsOffset, saved.shelfOffset].every((n) => n == null || (Number.isInteger(n) && n >= 0 && n <= 100000))
     ) return saved;
   } catch {
     // Invalid or unavailable storage should never block opening the desk.
@@ -831,17 +831,29 @@ async function handle(msg, session, desk = false, deskAccount) {
         editable: article.markdownRoundTrips === true,
       });
     }
+    case "shelf_item":
+    case "shelf_list":
+    case "shelf_notes": {
+      if (!desk) throw new Error(t("Unknown MuseCanto operation."));
+      const organizationSlug = required(space, "organizationSlug");
+      if (msg.tool === "shelf_item") return call("get_ebook", { organizationSlug, ebookId: required(args.ebookId, "ebookId") });
+      const notes = msg.tool === "shelf_notes";
+      const page = await call(notes ? "search_ebook_notes" : "list_ebooks", {
+        organizationSlug, query: args.query, offset: args.offset ?? 0, limit: 20,
+      });
+      return { ...page, query: args.query, notes, organizationSlug };
+    }
     case "reading_state":
     case "save_reading": {
       if (!desk) throw new Error(t("Unknown MuseCanto operation."));
       const target = {
         organizationSlug: required(space, "organizationSlug"),
-        materialId: required(args.materialId, "materialId"),
+        ebookId: required(args.ebookId, "ebookId"),
       };
-      if (msg.tool === "reading_state") return call("get_reference_reading", target);
+      if (msg.tool === "reading_state") return call("get_ebook_reading", target);
       checkWritable();
       const { expectedRevision, position, marks, notes, deleteMarks, deleteNotes } = args.patch;
-      return call("update_reference_reading", {
+      return call("update_ebook_reading", {
         ...target,
         expectedRevision,
         position,
@@ -858,9 +870,9 @@ async function handle(msg, session, desk = false, deskAccount) {
       const chunks = [];
       let start = args.offset;
       for (let i = 0; i < 3; i++) {
-        const { offset, size, data } = await call("read_reference_epub", {
+        const { offset, size, data } = await call("read_ebook_chunk", {
           organizationSlug: required(space, "organizationSlug"),
-          materialId: required(args.materialId, "materialId"),
+          ebookId: required(args.ebookId, "ebookId"),
           offset: start,
         });
         if (
@@ -962,6 +974,16 @@ async function handle(msg, session, desk = false, deskAccount) {
         organizationSlug: space,
         destination: target?.name || t("My references"),
       };
+      if (desk && args.location?.ebookId && args.location.noteId) {
+        const { ebookId, noteId } = args.location;
+        return propose("create_ebook_excerpt", {
+          ...input, ebookId, noteId, quote: args.text, comment: args.comment ?? "",
+          ...(args.selection && { selection: args.selection }),
+        }, {
+          ...preview, excerpt: true, location: args.location, label: t("Save reference"),
+          title: args.title, text: args.text, comment: args.comment,
+        });
+      }
       if (args.materialId) {
         if (state.pending && !state.pending.receipt)
           throw new Error(t("Save or dismiss the pending preview first."));
@@ -976,7 +998,7 @@ async function handle(msg, session, desk = false, deskAccount) {
           {
             ...preview,
             label: t("Attach existing reference"),
-            title: resource.title || resource.epubName || resource.kind,
+            title: resource.title || resource.kind,
             text: resource.text || resource.sourceUrl,
           },
         );
@@ -1010,6 +1032,20 @@ async function handle(msg, session, desk = false, deskAccount) {
       delete state.pending;
       persist();
       return show("overview", { article: current });
+    }
+    case "excerpt_target": {
+      checkWritable();
+      const pending = state.pending;
+      if (!desk || pending?.tool !== "create_ebook_excerpt" || pending.id !== args.proposalId ||
+          pending.attempted || pending.receipt || pending.input.organizationSlug !== space)
+        throw new Error(t("This preview is no longer available. Open the latest preview."));
+      const article = args.documentId ? await readArticle(call, space, args.documentId) : null;
+      pending.id = crypto.randomUUID();
+      pending.input.documentId = article?.id;
+      pending.preview.destination = article?.name || t("My references");
+      pending.preview.documentId = article?.id;
+      persist();
+      return pendingPreview(pending);
     }
     case "confirm_save": {
       checkWritable();
@@ -1074,6 +1110,10 @@ if (typeof BroadcastChannel !== "undefined") {
     "read_article",
     "remember_article",
     "list_materials",
+    "shelf_list",
+    "shelf_item",
+    "shelf_notes",
+    "excerpt_target",
     "read_epub",
     "reading_state",
     "save_reading",

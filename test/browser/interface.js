@@ -42,7 +42,7 @@ function epubFixture() {
   );
 }
 async function openReference(page) {
-  await page.getByRole("tab").last().click();
+  await page.getByRole("tab").nth(2).click();
   await page.locator(".epub-card").click();
   await page.locator(".typeset").waitFor();
 }
@@ -81,14 +81,14 @@ for (const kind of ["EPUB 3", "EPUB 2", "guide page", "missing", "corrupt", "rem
     const batchEnd = runtime.options.epub.indexOf("OPS/tail.bin");
     runtime.options.chunkSize = streaming ? Math.ceil(batchEnd / 3) : 10000;
     runtime.options.beforeRequest = async (_, params) => {
-      if (streaming ? params?.name === "read_reference_epub" && params.arguments.offset >= batchEnd
-                    : params?.name === "get_reference_reading") await gate.promise;
+      if (streaming ? params?.name === "read_ebook_chunk" && params.arguments.offset >= batchEnd
+                    : params?.name === "get_ebook_reading") await gate.promise;
     };
     const images = [];
     page.on("request", (r) => {
       if (r.resourceType() === "image" && new URL(r.url()).origin !== "https://plugin.test") images.push(r.url());
     });
-    await page.getByRole("tab").last().click();
+    await page.getByRole("tab").nth(2).click();
     await page.locator(".epub-card").click();
     const opening = page.locator(".opening-book section");
     await opening.waitFor();
@@ -119,7 +119,7 @@ test("resident EPUB restores before the cloud replies without downloading the bo
   const page = await openPlugin(browser, { surface: "desk", runtime, width: 1200 });
   t.after(() => page.close());
   await openReference(page);
-  assert.ok(runtime.requests.filter((r) => r.params?.name === "read_reference_epub").length > 3);
+  assert.ok(runtime.requests.filter((r) => r.params?.name === "read_ebook_chunk").length > 3);
   await page.locator(".typeset a").click();
   await page.locator(".typeset h1").waitFor();
   await page.locator(".folio-page").evaluate((el) => (el.scrollTop = 400));
@@ -129,17 +129,17 @@ test("resident EPUB restores before the cloud replies without downloading the bo
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());
   runtime.options.beforeRequest = async (_, params) => {
-    if (params?.name === "get_reference_reading") await gate.promise;
+    if (params?.name === "get_ebook_reading") await gate.promise;
   };
   await page.goto("https://plugin.test/desk");
   await page.locator(".typeset h1").waitFor();
   assert.equal(await page.locator(".opening-book").count(), 0);
   assert.ok(await page.locator(".folio-page").evaluate((el) => Math.abs(el.scrollTop - 400) < 3));
-  assert.equal(runtime.requests.some((r) => r.params?.name === "read_reference_epub"), false);
+  assert.equal(runtime.requests.some((r) => r.params?.name === "read_ebook_chunk"), false);
   assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /UEsDB|pine trees/);
   gate.resolve();
   await page.locator(".reading-sync.synced").waitFor();
-  assert.ok(runtime.requests.some((r) => r.params?.name === "get_reference_reading"));
+  assert.ok(runtime.requests.some((r) => r.params?.name === "get_ebook_reading"));
 });
 
 for (const surface of ["picker", "start-picker"]) {
@@ -199,7 +199,7 @@ test("a revoked EPUB permission closes the restored reader and forces a fresh do
   runtime.requests.length = 0;
   await page.getByText("Retry").click();
   await page.locator(".typeset").waitFor();
-  assert.ok(runtime.requests.some((r) => r.params?.name === "read_reference_epub"));
+  assert.ok(runtime.requests.some((r) => r.params?.name === "read_ebook_chunk"));
 });
 
 test("a rejected picker refresh removes the old rows and allows a fresh retry", async (t) => {
@@ -222,7 +222,7 @@ test("legacy journals require a merge and retry interrupted writes after reopeni
   const p = await openPlugin(browser, { surface: "desk", width: 1240, epub: epubFixture().toString("base64") });
   t.after(() => p.close());
   await p.evaluate(() => {
-    const key = "musecanto.reference." + JSON.stringify(["author", "personal", "epub"]);
+    const key = "musecanto.ebook." + JSON.stringify(["author", "personal", "epub"]);
     const position = { index: 1, ratio: 0, percent: 10, chapter: "The lake" };
     const note = {
       index: 1,
@@ -364,14 +364,14 @@ test("a failed EPUB request can retry or return to references", async (t) => {
   const page = await openPlugin(browser, { surface: "desk" });
   t.after(() => page.close());
   await page.evaluate((data) => (window.demo.epub = data), epubFixture().toString("base64"));
-  await page.getByRole("tab").last().click();
+  await page.getByRole("tab").nth(2).click();
   await page.locator(".epub-card").waitFor();
   await page.evaluate(() => (window.demo.fail = true));
   await page.locator(".epub-card").click();
   await page.getByRole("alert").waitFor();
   await page.getByText("Retry").click();
   await page.locator(".typeset").waitFor();
-  await page.getByLabel("Back to references").click();
+  await page.getByLabel("Back to bookshelf").click();
   await page.locator(".epub-card").waitFor();
 });
 test("multi-paragraph highlights and comments persist in read-only mode, jump and edit", async (t) => {
@@ -430,9 +430,10 @@ test("multi-paragraph highlights and comments persist in read-only mode, jump an
   await page.locator(".typeset").waitFor();
   assert.equal(await page.locator("mark[data-note]").count(), 1);
   await page.addInitScript(() => window.addEventListener("DOMContentLoaded", () => {
-    window.demo.material = { kind: "epub", id: "different", title: "Another ID" };
+    window.demo.material = { files: [{ format: "azw3" }, { format: "mobi" }], renditionId: "r2", id: "different", title: "Another ID" };
   }));
   await page.reload();
+  await page.getByText("AZW3 · MOBI").waitFor();
   await page.locator(".epub-card").click();
   await page.locator(".typeset a").click();
   await page.locator(".typeset p").first().waitFor();
@@ -461,7 +462,7 @@ test("narrow EPUB note panel and highlights survive reopening without exposing b
   await fits(page);
   await page.locator(".jump-note").click();
   await page.locator(".book-notes").waitFor({ state: "detached" });
-  await page.getByLabel("返回素材库").click();
+  await page.getByLabel("返回书架").click();
   await page.locator(".epub-card").click();
   await page.locator(".typeset mark[data-note]").click();
   await page.getByText("保留想法").waitFor();
@@ -476,7 +477,7 @@ test("narrow EPUB note panel and highlights survive reopening without exposing b
 test("read a private EPUB, navigate by title and save an excerpt after review", async (t) => {
   const page = await openPlugin(browser, { surface: "desk", width: 1020, epub: epubFixture().toString("base64") });
   t.after(() => page.close());
-  await page.getByRole("tab").last().click();
+  await page.getByRole("tab").nth(2).click();
   await page.locator(".epub-card").click();
   await page.getByLabel("Find a chapter").fill("lake");
   await page.locator(".book-contents nav button").click();
@@ -498,6 +499,22 @@ test("read a private EPUB, navigate by title and save an excerpt after review", 
   assert.equal(await page.evaluate(() => window.demo.calls.at(-1).name), "confirm_save");
   await page.reload();
   await page.locator("mark[data-note]").waitFor();
+  await fits(page);
+});
+test("bookshelf finds a note across books and returns to its exact passage", async (t) => {
+  const page = await openPlugin(browser, { surface: "desk", width: 1020, epub: epubFixture().toString("base64") });
+  t.after(() => page.close());
+  await openReference(page);
+  await page.locator(".typeset a").click();
+  await page.locator(".typeset p").nth(10).evaluate(el => getSelection().selectAllChildren(el));
+  await page.getByText("Add note", {exact: true}).click();
+  await page.getByLabel("Your thoughts").fill("A shelf observation");
+  await page.getByText("Save note").click();
+  await page.waitForFunction(() => window.demo.calls.some(c => c.name === "save_reading" && c.args.patch.notes?.length));
+  await page.getByLabel("Back to bookshelf").click();
+  await page.getByText("Reading notes", {exact:true}).click();
+  await page.locator(".shelf-note").click();
+  await page.locator(".typeset mark.note-focus").first().waitFor();
   await fits(page);
 });
 const libraries = [

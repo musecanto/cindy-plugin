@@ -128,7 +128,7 @@ describe("Desk navigation", () => {
 
 describe("Resident reading and picker caches", () => {
   const book = {
-    userId: "author", organizationSlug: "team", materialId: "epub", version: "v1", offset: 0,
+    userId: "author", organizationSlug: "team", ebookId: "epub", version: "v1", offset: 0,
   };
   const resume = { cache: "resume" };
   const selection = {
@@ -149,11 +149,11 @@ describe("Resident reading and picker caches", () => {
     assert.deepEqual(f.requests, []);
     assert.doesNotMatch(JSON.stringify([...f.storage]), /MDEy|0123456789/);
     assert.equal((await read({ retry: true })).cached, undefined);
-    assert.ok(f.requests.some((r) => r.params?.name === "read_reference_epub"));
+    assert.ok(f.requests.some((r) => r.params?.name === "read_ebook_chunk"));
   });
 
   it("invalidates EPUB data by account, workspace, material, version, access and age", async () => {
-    for (const change of [{ materialId: "other" }, { organizationSlug: "personal" }, { version: "v2" }]) {
+    for (const change of [{ ebookId: "other" }, { organizationSlug: "personal" }, { version: "v2" }]) {
       const f = fixture();
       await f.desk("read_epub", book);
       assert.equal((await f.desk("read_epub", { ...book, ...change })).result.cached, undefined);
@@ -309,7 +309,7 @@ describe("Cindy article workflow", () => {
   });
   it("binds reading writes to the desk account, workspace and material", async () => {
     const f = fixture();
-    const target = { userId: "author", organizationSlug: "team", materialId: "epub" };
+    const target = { userId: "author", organizationSlug: "team", ebookId: "epub" };
     const args = {
       ...target,
       requestId: "reading-operation",
@@ -317,7 +317,7 @@ describe("Cindy article workflow", () => {
         expectedRevision: 0,
         position: { index: 1, ratio: 0, percent: 5, chapter: "One" },
         organizationSlug: "blocked",
-        materialId: "foreign",
+        ebookId: "foreign",
       },
     };
     assert.equal((await f.desk("reading_state", target)).result.revision, 0);
@@ -328,14 +328,17 @@ describe("Cindy article workflow", () => {
     assert.equal(f.writes.length, 0);
     f.options.write = true;
     assert.ok((await f.desk("save_reading", args)).result.applied);
-    assert.equal(f.writes[0].input.materialId, "epub");
+    assert.equal(f.writes[0].input.ebookId, "epub");
     assert.equal(f.writes[0].input.organizationSlug, "team");
     assert.equal(f.writes[0].input.idempotencyKey, args.requestId);
   });
   it("reads private EPUB batches and keeps excerpt reviews independent of article drafts", async () => {
     const f = fixture();
     const base = { userId: "author", organizationSlug: "team" };
-    const request = { ...base, materialId: "epub", offset: 0 };
+    assert.equal((await f.desk("shelf_list", base)).result.items[0].id, "epub");
+    assert.equal((await f.desk("shelf_item", {...base, ebookId: "epub"})).result.files[0].format, "azw3");
+    assert.equal((await f.desk("shelf_notes", {...base, query: "lake"})).result.notes, true);
+    const request = { ...base, ebookId: "epub", offset: 0 };
     const read = await f.desk("read_epub", request);
     assert.equal(
       read.result.chunks.map((chunk) => Buffer.from(chunk.data, "base64").toString()).join(""),
@@ -346,7 +349,8 @@ describe("Cindy article workflow", () => {
       ...base,
       text: "Short excerpt",
       location: {
-        materialId: "epub",
+        ebookId: "epub",
+        noteId: "passage",
         index: 2,
         start: 256,
         ratio: 0.2,
@@ -360,13 +364,27 @@ describe("Cindy article workflow", () => {
     assert.ok((await f.desk("propose_article", { ...base, ...draft, bookId: "inbox" })).error);
     assert.equal(f.writes.length, 0);
     await f.desk("confirm_save", { ...base, proposalId: pending.result.proposalId });
-    assert.equal(f.writes[0].tool, "create_reference_material");
-    assert.equal(f.writes[0].input.material.text, "Short excerpt");
+    assert.equal(f.writes[0].tool, "create_ebook_excerpt");
+    assert.equal(f.writes[0].input.quote, "Short excerpt");
+    assert.equal(f.writes[0].input.ebookId, "epub");
+    assert.equal(f.writes[0].input.noteId, "passage");
     assert.equal(f.writes[0].input.documentId, undefined);
     assert.equal(f.writes[0].input.location, undefined);
-    assert.equal(f.writes[0].input.material.location, undefined);
     f.options.write = false;
     assert.ok((await f.desk("propose_material", { ...base, text: "Another" })).error);
+  });
+  it("refreshes the excerpt preview when choosing a draft and refuses the previous confirmation", async () => {
+    const f = fixture();
+    const scope = {userId:"author", organizationSlug:"team"};
+    const first = await f.desk("propose_material", { ...scope, text:"Short excerpt", location:{ebookId:"ebook",noteId:"quote"} });
+    const proposalId = first.result.proposalId;
+    const next = await f.desk("excerpt_target",{...scope,proposalId,documentId:"doc"});
+    assert.equal(next.result.documentId,"doc");
+    assert.ok((await f.desk("confirm_save",{...scope,proposalId})).error);
+    assert.equal(f.writes.length,0);
+    await f.desk("confirm_save",{...scope,proposalId:next.result.proposalId});
+    assert.equal(f.writes[0].input.documentId,"doc");
+    assert.equal(f.writes[0].tool,"create_ebook_excerpt");
   });
   it("only offers attachment in the bound workspace and preserves a pending review", async () => {
     const f = fixture();

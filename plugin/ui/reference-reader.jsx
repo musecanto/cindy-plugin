@@ -46,7 +46,7 @@ async function readReference(item, load, progress, showCover, cancelled, retry) 
     }
   } while (offset < bytes.length);
   const result = await parseBook(
-    new File([bytes], item.epubName || "book.epub", { type: "application/epub+zip" }),
+    new File([bytes], "book.epub", { type: "application/epub+zip" }),
   );
   if (!cached && !hasCover && !cancelled()) showCover(result.cover());
   return { result, cached };
@@ -114,7 +114,7 @@ export function ReferenceReader({ item, load, storageKey, back, workspace }) {
     <main className="opening-book">
       <Button variant="ghost" onClick={back}>
         <ArrowLeft />
-        {t("Back to references")}
+        {t("Back to bookshelf")}
       </Button>
       <section aria-live="polite">
         {cover && !failure && (

@@ -68,18 +68,23 @@ export function fixture(consumers = []) {
         return { items: [{ id: "inbox", name: "Inbox" }], nextOffset: null };
       case "get_book":
         return { resource: { id: "inbox", name: "Inbox" } };
-      case "list_reference_materials":
-        if (options.epub) return {
-          items: [{ id: "epub", kind: "epub", epubName: "example.epub", updatedAt: options.updatedAt }],
+      case "get_ebook":
+        return { id: input.ebookId, title: "example", files: [{format:"azw3"}], renditionId:"r1" };
+      case "search_ebook_notes":
+        return { items: [], nextOffset: null };
+      case "list_ebooks":
+        return {
+          items: [{ id: "epub", title: "example", files: [{format: "epub"}], renditionId: options.updatedAt || "r1" }],
           nextOffset: null,
         };
+      case "list_reference_materials":
         return { items: [{ id: "note", title: "Field notes" }], nextOffset: null };
-      case "get_reference_reading":
+      case "get_ebook_reading":
         return options.reading ?? { position: null, revision: 0, notes: [], marks: [] };
-      case "update_reference_reading":
+      case "update_ebook_reading":
         writes.push({ tool: name, input });
         return { applied: true, revision: 1 };
-      case "read_reference_epub": {
+      case "read_ebook_chunk": {
         const bytes = options.epub ?? Buffer.from("example");
         return {
           offset: input.offset,
@@ -110,12 +115,13 @@ export function fixture(consumers = []) {
       }
       case "create_document":
       case "update_document":
+      case "create_ebook_excerpt":
       case "create_reference_material":
       case "attach_reference_material":
         writes.push({ tool: name, input });
         return {
           resource:
-            name === "create_reference_material" ? { id: "material" } : { ...article, version: 4 },
+            ["create_ebook_excerpt", "create_reference_material"].includes(name) ? { id: "material" } : { ...article, version: 4 },
         };
       default:
         throw Error("Unexpected MCP tool: " + name);

@@ -262,7 +262,7 @@ class App {
         return { structuredContent: { kind: "overview", article, userId: "author" } };
       case "reading_state":
       case "save_reading": {
-        const key = "cloud:" + args.organizationSlug + ":" + args.materialId;
+        const key = "cloud:" + args.organizationSlug + ":" + args.ebookId;
         const current = JSON.parse(sessionStorage.getItem(key)) || {
           revision: 0,
           notes: [],
@@ -302,6 +302,16 @@ class App {
           },
         };
       }
+      case "shelf_list":
+        return {structuredContent:{items: d.epub ? [d.material || {id:"epub",files:[{format:"epub"}],title:"example",renditionId:"r1"}] : [],nextOffset:null}};
+      case "shelf_item":
+        if (d.material && d.material.id !== args.ebookId) return { isError: true, content: [{ text: "Removed" }] };
+        return {structuredContent:d.material || {id:"epub",title:"example",renditionId:"r1",files:[{format:"epub"}]}};
+      case "shelf_notes": {
+        const state = JSON.parse(sessionStorage.getItem("cloud:" + args.organizationSlug + ":epub"));
+        const notes = (state?.notes || []).filter(n => !args.query || n.comment.includes(args.query));
+        return {structuredContent:{items: notes.map(note => ({ ebookId: "epub", title: "example", note })),nextOffset:null}};
+      }
       case "list_materials":
         return {
           structuredContent: {
@@ -310,9 +320,7 @@ class App {
             attached: args.attached,
             organizationSlug: args.organizationSlug,
             target: article,
-            items: d.epub
-              ? [d.material || { id: "epub", kind: "epub", epubName: "example.epub" }]
-              : [{ id: "note", title: "Walk along the canal", preview: "Field notes" }],
+            items: [{ id: "note", title: "Walk along the canal", preview: "Field notes" }],
           },
         };
       case "propose_material":

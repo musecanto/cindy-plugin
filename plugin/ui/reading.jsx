@@ -119,7 +119,7 @@ export function Reader({ data, open, keep, action, busy, back, workspace, librar
     </article>
   );
 }
-export function Proposal({ proposal: p, decide, busy }) {
+export function Proposal({ proposal: p, decide, busy, targets, target }) {
   return (
     <section className="sheet review">
       <Badge variant="secondary">{t("Review changes")}</Badge>
@@ -133,6 +133,16 @@ export function Proposal({ proposal: p, decide, busy }) {
           .join(" / ")}
       </small>
       <h2>{p.title || p.label}</h2>
+      {target && !p.attempted && targets?.length > 0 && (
+        <label className="clip-target">
+          {t("Also attach to an article from the current list")}
+          <select disabled={busy} value={p.documentId || ""} onChange={(e) => target(e.currentTarget.value)}>
+            <option value="">{t("My references")}</option>
+            {p.documentId && !targets.some((a) => a.id === p.documentId) && <option value={p.documentId}>{p.destination}</option>}
+            {targets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        </label>
+      )}
       {p.diff && (
         <>
           <small>{t("Starting at line {line}", { line: p.diff.line })}</small>
@@ -149,6 +159,7 @@ export function Proposal({ proposal: p, decide, busy }) {
         </>
       )}
       {p.text && <pre className="preview">{p.text}</pre>}
+      {p.comment && <p>{p.comment}</p>}
       {p.sourceUrl && <p>{p.sourceUrl}</p>}
       {p.attempted && (
         <p>{t("The previous save is unconfirmed. Retry to retrieve its original result.")}</p>
@@ -165,11 +176,11 @@ export function Proposal({ proposal: p, decide, busy }) {
     </section>
   );
 }
-function EpubCard({ item, scope, openBook, busy }) {
+export function EbookCard({ item, scope, openBook, busy }) {
   const key = readingKey(scope, item);
   const { saved, count } = cardReading(key, item);
   const title = materialTitle(item);
-  const subtitle = saved.title || item.epubName?.replace(/\.epub$/i, "").split("+-+")[0];
+  const subtitle = item.author;
   const detail = saved.chapter || (item.preview && item.preview !== title ? item.preview : "");
   return (
     <button
@@ -179,8 +190,8 @@ function EpubCard({ item, scope, openBook, busy }) {
       onClick={() => openBook(item)}
     >
       <span className="epub-jacket" aria-hidden="true">
-        <BookOpen size={24} />
-        <span>EPUB</span>
+        {item.cover && /^data:image\/(jpeg|webp|png);base64,/.test(item.cover) ? <img src={item.cover} alt="" /> : <BookOpen size={24} />}
+        <span>{item.files?.map((f) => f.format.toUpperCase()).join(" · ") || "EPUB"}</span>
       </span>
       <span className="epub-info">
         <strong>{title}</strong>
@@ -206,25 +217,17 @@ function EpubCard({ item, scope, openBook, busy }) {
     </button>
   );
 }
-export function Materials({ items, attach, busy, scope, openBook }) {
+export function Materials({ items, attach, busy, source }) {
   if (!items.length) return <Empty>{t("No references yet.")}</Empty>;
   return (
     <div className="materials">
-      {items.map((m, i) =>
-        m.kind === "epub" && openBook ? (
-          <EpubCard key={m.id} item={m} busy={busy} scope={scope} openBook={openBook} />
-        ) : (
+      {items.map((m, i) => (
           <section key={m.id || i} className="material sheet">
-            {m.kind === "epub" ? (
-              <div className="book-kicker">
-                <BookOpen size={17} /> EPUB
-              </div>
-            ) : (
-              <FileText size={17} />
-            )}
-            <h3>{m.title || m.epubName || m.sourceUrl || m.kind}</h3>
+            <FileText size={17} />
+            <h3>{m.title || m.sourceUrl || m.kind}</h3>
             {(m.preview || m.text) !== m.title && <p>{m.preview || m.text}</p>}
             {m.sourceUrl && m.title && <small>{m.sourceUrl}</small>}
+            {source && m.source?.ebookId && <Button size="sm" variant="outline" disabled={busy} onClick={() => source(m.source)}>{t("Return to book")}</Button>}
             {attach && (
               <Button
                 size="sm"

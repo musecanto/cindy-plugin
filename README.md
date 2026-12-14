@@ -13,7 +13,7 @@ Find a MuseCanto article, collect references, and review edits in Cindy Desktop.
 ## Use the plugin
 
 - **Browse from the left navigation.** Open **MuseCanto** to switch workspaces and libraries, view articles in a grid or list, and browse references. Press Ctrl/Cmd + K to search the workspace. Open a title to read formatted Markdown or inspect the source. Stars save article metadata and excerpts on this device per account and workspace. Selecting a title checks access again.
-- **Pick up where you left off.** When you switch Cindy pages, the desk remembers your workspace, library, tab, submitted searches and reading position on this device per account. It reopens the article, EPUB, draft or pending review when available. The navigation record contains no article or book contents. Changing the default workspace resets the starting location.
+- **Pick up where you left off.** When you switch Cindy pages, the desk remembers your workspace, library, tab, submitted searches and reading position on this device per account. It reopens the article, book, draft or pending review when available. The navigation record contains no article or book contents. Changing the default workspace resets the starting location.
 - **Return quickly.** The resident plugin keeps the latest desk list, article and reference results in memory for up to five minutes. Returning checks the connected Cindy account first. For the first 30 seconds the desk can reuse those results directly. Older results appear while the desk checks for changes in the background. Choose **Refresh** to check immediately at your current location. Restarting the plugin clears this cache.
 - **Start a draft.** The writing desk autosaves one local draft per account and workspace. Choose a library, review the preview and confirm creation with writing access. The new article stays independent of your tasks.
 - **Reopen the picker.** The last list, workspace, library and submitted search are kept in memory for each task, with a separate list for new chats. Reopening within 30 seconds reuses the results. Older pages refresh in place, including additions, renames and deletions. The workspace and library catalog expires after five minutes.
@@ -27,15 +27,15 @@ Find a MuseCanto article, collect references, and review edits in Cindy Desktop.
 
 Cindy holds the OAuth credentials. The plugin sends authorized requests to the MuseCanto MCP service. Account preferences, article selections, and pending previews are stored on the device. Disconnect an account in plugin settings or revoke the grant in MuseCanto’s AI connection settings.
 
-## Read EPUBs
+## Bookshelf
 
 The resident plugin keeps the most recent complete download in memory for up to five minutes. Reopening the same edition checks your connected account, restores the local chapter and syncs reading data in the background. Changing accounts, retrying a failed open or receiving a different file version requires another download.
 
-In **References**, click an EPUB card to start or resume reading. Upload books in MuseCanto on the web. Each open requires access to the workspace. The reader supports DRM-free reflowable EPUB 2 and 3 files up to 50 MiB. It reads book contents in memory and ignores scripts and external resources. The plugin no longer accepts local book imports.
+Open **Bookshelf** and choose **Import on the web**. The web app accepts DRM-free, reflowable EPUB 2/3, MOBI and AZW3 up to 50 MiB each. Return to the same workspace to open a book. The plugin uses the shared reading copy and ignores scripts and external resources. Version 0.10.0 requires the new bookshelf endpoints.
 
-Select text to highlight a passage, write a note, or review an excerpt for the workspace. Open **Reading notes** to search, edit or remove annotations. Click one to jump to the passage. The card shows your chapter, reading progress and note count. With write access, saved annotations, progress and bookmarks sync per account, workspace and EPUB. Open the same material on the web to continue. The reader refreshes when focused. Click the cloud to retry. Copy a passage with its source and comment for writing. Preferences, unfinished notes and changes in read-only mode stay on this device.
+Select text to highlight a passage, write a note, or review an excerpt for the workspace. Open **Reading notes** to search, edit or remove annotations. Click one to jump to the passage. The card shows your chapter, reading progress and note count. With write access, saved annotations, progress and bookmarks sync per account, workspace and book. Open the same book on the web to continue. The reader refreshes when focused. Click the cloud to retry. Copy a passage with its source and comment for writing. Preferences, unfinished notes and changes in read-only mode stay on this device.
 
-Keep the original local plugin instance when upgrading. Choose **Merge local records** in each previously read book to bring older notes and bookmarks online. An existing cloud position takes precedence during this import. Keep local data until sync completes. Earlier bookshelf entries remain untouched.
+Search **Reading notes** across books and return to the highlighted passage. When reviewing an excerpt you can also choose an article from the current list. Confirm to save a snapshot with a link back to the book.
 
 ## Development
 

@@ -3,7 +3,7 @@ import { emptyReading, readingSession, reconcile } from "./reading-sync";
 
 // Only reading metadata and explicit annotations are retained. The EPUB stays in memory.
 export const readingKey = ({ userId, organizationSlug }, item) =>
-  "musecanto.reference." + JSON.stringify([userId, organizationSlug, item.id]);
+  "musecanto.ebook." + JSON.stringify([userId, organizationSlug, item.id]);
 function read(key, fallback) {
   try {
     return JSON.parse(localStorage.getItem(key)) ?? fallback;
@@ -41,10 +41,10 @@ export function saveDraft(key, draft) {
 // An excerpt can also be confirmed from the desk after the reader closes.
 export function retainExcerpt(scope, proposal) {
   const location = proposal.location;
-  if (!location?.materialId || !proposal.text) return;
+  if (!location?.ebookId || !proposal.text) return;
   const key = readingKey(
     { ...scope, organizationSlug: proposal.organizationSlug },
-    { id: location.materialId },
+    { id: location.ebookId },
   );
   const notes = annotations(key);
   const { index, start, ratio, percent, title } = location;
@@ -52,7 +52,7 @@ export function retainExcerpt(scope, proposal) {
     return notes;
   const next = [
     {
-      id: proposal.proposalId,
+      id: location.noteId || proposal.proposalId,
       index,
       start,
       ratio,
@@ -191,5 +191,5 @@ export function cardReading(key, item) {
   return { saved, count: annotations(key).length };
 }
 export function materialTitle(item) {
-  return item.title || item.epubName?.replace(/\.epub$/i, "") || "EPUB";
+  return item.title || item.files?.[0]?.name || t("Bookshelf");
 }

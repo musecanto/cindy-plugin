@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- Open EPUB, MOBI and AZW3 books in Bookshelf, search reading notes and resume across devices.
+- Review an excerpt, optionally attach it to a draft and return to the original passage from References. Requires the MuseCanto bookshelf MCP tools.
+
 ## 0.9.5
 
 - Refine the EPUB sidebar with clearer chapter levels, a subtle reading position marker and a scrollbar along the right edge. Keep the controls in place while browsing chapters, bookmarks and full-text matches.

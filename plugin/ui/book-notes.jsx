@@ -11,6 +11,7 @@ export function BookNotes({
   syncText,
   bookTitle,
   activeId,
+  preview,
   draft,
   setDraft,
   close,
@@ -124,6 +125,7 @@ export function BookNotes({
                     </>
                   ) : (
                     <>
+                      {preview && <IconButton label={t("Review excerpt")} onClick={() => preview(note)}><NotebookPen /></IconButton>}
                       <IconButton
                         label={t("Copy for writing")}
                         onClick={async () => {

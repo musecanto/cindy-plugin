@@ -263,10 +263,14 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
     storage: t("Local save failed. Keep this page open."),
   }[sync];
   const navigated = useRef(false);
-  const { title, count } = book.metadata;
+  const { count } = book.metadata;
+  const title = workspace.title || book.metadata.title;
   const [place, setPlace] = useState(() => {
     const cloud = session.snapshot().state;
+    const target = cloud.notes.find((note) => note.id === workspace.noteId);
+    if (target) return { ...target, noteId: target.id, marks: cloud.marks };
     const previous = { ...position(storageKey), ...cloud.position, marks: cloud.marks };
+    if (workspace.noteId) return { ...previous, noteId: workspace.noteId, index: previous.index < count ? previous.index : 0 };
     return previous.index >= 0 && previous.index < count
       ? previous
       : { index: 0, ratio: 0, percent: 0, marks: [] };
@@ -276,7 +280,7 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
   const [journal, setJournal] = useState(
     () => !!draft || (!narrow() && !!place.journal && notes.length > 0),
   );
-  const [activeId, setActiveId] = useState(null);
+  const [activeId, setActiveId] = useState(place.noteId || null);
   const [noteError, setNoteError] = useState("");
   const showBoth = () => window.innerWidth >= 1150;
   const journalRef = useRef(journal);
@@ -590,7 +594,7 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
   return (
     <main className={"folio " + prefs.tone}>
       <header className="folio-bar">
-        <IconButton label={t("Back to references")} onClick={back} disabled={op.busy}>
+        <IconButton label={t("Back to bookshelf")} onClick={back} disabled={op.busy}>
           <ArrowLeft />
         </IconButton>
         <IconButton
@@ -687,6 +691,10 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
             bookTitle={title}
             draft={draft}
             setDraft={setDraft}
+            preview={workspace.writable ? (note) => op.run(async () => {
+              await session.flush();
+              await workspace.preview([title, note.title].join(" · ").slice(0, 150), note);
+            }) : undefined}
             activeId={activeId}
             close={() => showNotes(false)}
             visit={(note) => visit({ ...note, noteId: note.id })}
@@ -744,6 +752,8 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
           {proposal ? (
             <Proposal
               proposal={proposal}
+              targets={workspace.targets}
+              target={(documentId) => op.run(() => workspace.target(documentId))}
               busy={op.busy}
               decide={(tool, p) =>
                 op.run(async () => {
@@ -816,7 +826,7 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
                           op.run(async () => {
                             await workspace.preview(
                               [title, caption].filter(Boolean).join(" · ").slice(0, 150),
-                              note,
+                              note, !notes.some((entry) => entry.id === note.id),
                             );
                             window.getSelection()?.removeAllRanges();
                           });

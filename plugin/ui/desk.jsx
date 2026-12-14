@@ -37,7 +37,7 @@ import {
   noResults,
   articleArgs,
 } from "./common";
-import { Materials, Proposal, Reader } from "./reading";
+import { EbookCard, Materials, Proposal, Reader } from "./reading";
 import { askRuntime, hostLocale } from "./bridge";
 import { ReferenceReader } from "./reference-reader";
 import { readingKey, retainExcerpt } from "./reading-state";
@@ -207,6 +207,12 @@ function Story({ article, book, featured, starred, onStar, read, keep, busy }) {
   );
 }
 
+async function loadShelf(base, query, previous, notes = false) {
+  const offset = previous?.nextOffset ?? 0;
+  const page = await request(notes ? "shelf_notes" : "shelf_list", { ...base, query: query || undefined, offset });
+  return { ...page, notes, query, offset, items: previous ? [...previous.items, ...page.items] : page.items };
+}
+
 async function loadReferences(base, query, previous) {
   const offset = previous?.nextOffset ?? 0;
   const page = await request("list_materials", { ...base, query: query || undefined, offset });
@@ -228,8 +234,21 @@ async function restoreDesk(args, isCurrent = () => true) {
         refs = await loadReferences(scope, saved.refsQuery, refs);
       page.refs = refs;
       page.tab = "refs";
-      const item = refs.items.find((m) => m.kind === "epub" && m.id === saved.materialId);
-      if (item) page.book = { item, scroll: saved.listScroll };
+    }
+    if (saved.tab === "shelf") {
+      let shelf = await loadShelf(scope, saved.shelfQuery, null, saved.shelfNotes);
+      while (isCurrent() && shelf.nextOffset > shelf.offset && shelf.nextOffset <= saved.shelfOffset)
+        shelf = await loadShelf(scope, saved.shelfQuery, shelf, saved.shelfNotes);
+      page.shelf = shelf;
+      page.tab = "shelf";
+      if (saved.ebookId) {
+        const item = shelf.items.find((m) => m.id === saved.ebookId) ||
+          await request("shelf_item", { ...scope, ebookId: saved.ebookId }).catch((error) => {
+            if (error.resetDesk) throw error;
+            return null;
+          });
+        if (item) page.book = { item, scroll: saved.listScroll };
+      }
     }
     if (saved.view === "reader" && saved.documentId) {
       const reader = cached?.reader ?? await request("read_article", { ...scope, documentId: saved.documentId });
@@ -276,6 +295,7 @@ function Desk() {
   const [view, setView] = useState(null);
   const [stars, setStars] = useState([]);
   const [refs, setRefs] = useState();
+  const [shelf, setShelf] = useState();
   const restoreScroll = useRef(null);
   const refreshTarget = useRef(null);
   const [refreshError, setRefreshError] = useState(null);
@@ -303,7 +323,10 @@ function Desk() {
       tab,
       refsQuery: refs?.query,
       refsOffset: refs?.offset,
-      materialId: openBook?.item.id,
+      ebookId: openBook?.item.id,
+      shelfQuery: shelf?.query,
+      shelfNotes: shelf?.notes,
+      shelfOffset: shelf?.offset,
       view: view?.kind,
       documentId: view?.kind === "reader" ? view.article.id : undefined,
       raw: view?.raw,
@@ -327,7 +350,7 @@ function Desk() {
       window.removeEventListener("scrollend", save);
       window.removeEventListener("pagehide", save);
     };
-  }, [data, tab, refs, view, openBook, op.busy, op.error]);
+  }, [data, tab, refs, shelf, view, openBook, op.busy, op.error]);
 
   function showPage(page, background = false) {
     if (!background || page.data.organizationSlug !== data?.organizationSlug)
@@ -336,6 +359,7 @@ function Desk() {
     setData(page.data);
     setTab(page.tab);
     setRefs(page.refs);
+    setShelf(page.shelf);
     setOpenBook(page.book);
     setView(page.view);
     setMessage("");
@@ -346,6 +370,7 @@ function Desk() {
     setOpenBook(null);
     setView(null);
     setRefs(null);
+    setShelf(null);
     setStars([]);
   }
   function browse(args) {
@@ -378,10 +403,28 @@ function Desk() {
         setRefreshError({ message: error.message, retry: () => browse({ resume: true }) });
       });
     return () => { current = false; };
-  }, [data, tab, refs, view, openBook, op.busy]);
+  }, [data, tab, refs, shelf, view, openBook, op.busy]);
   useEffect(() => {
     browse({ resume: true, allowCache: true });
   }, []);
+  function browseShelf(query, previous, notes = false) {
+    op.run(async () => {
+      setShelf(await loadShelf(base, query, previous, notes));
+      setTab("shelf");
+      setMessage("");
+    });
+  }
+  function openSource({ ebookId, noteId }) {
+    op.run(async () => {
+      const item = await request("shelf_item", { ...base, ebookId });
+      if (tab !== "shelf") {
+        setShelf(await loadShelf(base));
+        setTab("shelf");
+      }
+      setOpenBook({ item, noteId, scroll: window.scrollY });
+      window.scrollTo(0, 0);
+    });
+  }
   function references(query, previous) {
     op.run(async () => {
       setRefs(await loadReferences(base, query, previous));
@@ -472,41 +515,49 @@ function Desk() {
   if (openBook) {
     const { item, scroll } = openBook;
     const key = readingKey(base, item);
-    const version = JSON.stringify([item.epubName, item.updatedAt]);
+    const version = item.renditionId;
     return (
       <ReferenceReader
         key={key + version}
         item={item}
         storageKey={key}
         load={(offset, downloadId, retry) => request("read_epub", {
-          ...base, materialId: item.id, version, offset, downloadId, retry,
+          ...base, ebookId: item.id, version, offset, downloadId, retry,
         })}
         back={() => {
           restoreScroll.current = scroll || 0;
           setOpenBook(null);
         }}
         workspace={{
-          scope: base,
+          scope: base, title: item.title, noteId: openBook.noteId,
           canSync: data.writable,
-          read: () => request("reading_state", { ...base, materialId: item.id }),
+          read: () => request("reading_state", { ...base, ebookId: item.id }),
           write: (patch) =>
             request("save_reading", {
               ...base,
-              materialId: item.id,
+              ebookId: item.id,
               patch,
               requestId: crypto.randomUUID(),
             }),
           writable: data.writable && !data.pending,
           proposal:
             data.pending?.excerpt &&
-            data.pending.location?.materialId === item.id &&
+            data.pending.location?.ebookId === item.id &&
             data.pending.organizationSlug === base.organizationSlug
               ? data.pending
               : null,
-          async preview(title, note) {
+          targets: data.items,
+          async target(documentId) {
+            const pending = await request("excerpt_target", {
+              ...base, proposalId: data.pending.proposalId, documentId,
+            });
+            setData({ ...data, pending });
+          },
+          async preview(title, note, isNew = false) {
             const { index, ratio, percent, start } = note;
             const location = {
-              materialId: item.id,
+              ebookId: item.id,
+              noteId: note.id,
               index,
               ratio,
               percent,
@@ -517,6 +568,8 @@ function Desk() {
               ...base,
               title,
               text: note.quote,
+              comment: note.comment,
+              selection: isNew ? note : undefined,
               location,
             });
             setData({ ...data, pending });
@@ -586,7 +639,7 @@ function Desk() {
       </main>
     );
   const articles = tab === "articles";
-  const searching = tab === "refs" ? refs : data;
+  const searching = tab === "shelf" ? shelf : tab === "refs" ? refs : data;
   const items = articles ? data.items : stars;
   const feature = articles && !data.query && !data.offset && layout === "grid";
   const org = !!base.organizationSlug;
@@ -637,7 +690,8 @@ function Desk() {
             <Tabs
               value={tab}
               onValueChange={(value) => {
-                if (value === "refs") references();
+                if (value === "refs") references(refs?.query);
+                else if (value === "shelf") browseShelf(shelf?.query, null, shelf?.notes);
                 else {
                   setTab(value);
                   setMessage("");
@@ -654,6 +708,10 @@ function Desk() {
                   <Star />
                   {t("Starred")}
                 </TabsTrigger>
+                <TabsTrigger value="shelf" disabled={op.busy}>
+                  <BookOpen />
+                  {t("Bookshelf")}
+                </TabsTrigger>
                 <TabsTrigger value="refs" disabled={op.busy}>
                   <TextQuote />
                   {t("References")}
@@ -662,24 +720,48 @@ function Desk() {
             </Tabs>
             {tab !== "stars" && (
               <SearchBox
-                key={tab + base.organizationSlug}
+                key={tab + base.organizationSlug + !!shelf?.notes}
                 query={searching.query}
                 busy={op.busy}
-                placeholder={articles ? t("Search this workspace") : t("Search references")}
-                submit={(query) => (articles ? browse({ ...book, query }) : references(query))}
+                placeholder={tab === "shelf" ? (shelf.notes ? t("Search reading notes") : t("Search books")) : articles ? t("Search this workspace") : t("Search references")}
+                submit={(query) => (tab === "shelf" ? browseShelf(query, null, shelf.notes) : articles ? browse({ ...book, query }) : references(query))}
               />
             )}
           </div>
-          {tab === "refs" ? (
+          {tab === "shelf" ? (
+            <>
+              <div className="shelf-tools shelf-actions">
+                <Button size="sm" disabled={op.busy} variant="outline" onClick={() => browseShelf(undefined, null, !shelf.notes)}>
+                  {shelf.notes ? t("Bookshelf") : t("Reading notes")}
+                </Button>
+                <Button size="sm" variant="ghost" asChild>
+                  <a href={"https://musecanto.com/dashboard/" + encodeURIComponent(base.organizationSlug) + "/bookshelf"}>{t("Import on the web")} <ArrowUpRight /></a>
+                </Button>
+              </div>
+              {!shelf.items.length && <Empty>{shelf.notes ? t("No reading notes found.") : t("Import EPUB, MOBI or AZW3 books in MuseCanto to read them here.")}</Empty>}
+              <div className="materials">
+                {shelf.items.map((item) => shelf.notes ? (
+                  <button className="material sheet shelf-note" key={item.ebookId + ":" + item.note.id} disabled={op.busy}
+                    onClick={() => openSource({ ebookId: item.ebookId, noteId: item.note.id })}>
+                    <small>{item.title} · {item.note.title}</small>
+                    <blockquote>{item.note.quote}</blockquote>
+                    <p>{item.note.comment}</p>
+                  </button>
+                ) : (
+                  <EbookCard key={item.id} item={item} busy={op.busy} scope={base} openBook={(entry) => {
+                    setOpenBook({ item: entry, scroll: window.scrollY });
+                    window.scrollTo(0, 0);
+                  }} />
+                ))}
+              </div>
+              {shelf.nextOffset != null && <Button variant="outline" disabled={op.busy} onClick={() => browseShelf(shelf.query, shelf, shelf.notes)}>{t("Load more books or notes")}</Button>}
+            </>
+          ) : tab === "refs" ? (
             <>
               <Materials
                 items={refs.items}
                 busy={op.busy}
-                scope={base}
-                openBook={(item) => {
-                  setOpenBook({ item, scroll: window.scrollY });
-                  window.scrollTo(0, 0);
-                }}
+                source={openSource}
               />
               {refs.nextOffset != null && (
                 <Button
