@@ -420,10 +420,121 @@ svg {
   margin: 8px 0 20px;
   color: var(--body);
 }
+.account-gate-desk {
+  width: min(100%, 480px);
+  padding: clamp(16px, 4.5vw, 26px);
+  border-color: color-mix(in srgb, var(--brand) 15%, var(--stroke));
+  background: linear-gradient(145deg, color-mix(in srgb, var(--tint) 35%, var(--card)), var(--card) 58%);
+  box-shadow: 0 20px 54px light-dark(#39272030, #0006), 0 2px 8px #0001;
+}
+.account-gate-intro {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.account-gate-intro .account-gate-mark {
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  border-radius: 15px;
+}
+.account-gate-intro h1 {
+  font-size: clamp(21px, 4.9vw, 30px);
+  text-wrap: balance;
+}
+.account-gate-intro p {
+  margin-top: 4px;
+  color: var(--body);
+  font-size: 13px;
+  line-height: 1.5;
+}
 .account-gate-actions {
+  display: grid;
+  gap: 8px;
+}
+.account-gate .account-access[data-slot="button"] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+  min-height: 62px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: none;
+  color: var(--fg);
+}
+.account-gate .account-access[data-primary="true"] {
+  border-color: color-mix(in srgb, var(--brand) 34%, var(--stroke));
+  background: color-mix(in srgb, var(--tint) 70%, var(--card));
+}
+.account-gate .account-access:hover {
+  border-color: color-mix(in srgb, var(--brand) 63%, var(--stroke));
+  background: color-mix(in srgb, var(--tint) 88%, var(--card));
+}
+.account-gate .account-access:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.account-access-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--tint);
+  color: var(--brand);
+}
+.account-access[data-primary="true"] .account-access-icon {
+  background: var(--brand);
+  color: var(--on-brand);
+}
+.account-access-copy {
+  display: grid;
+  gap: 3px;
+  line-height: 1.35;
+}
+.account-access-copy > span {
+  color: var(--body);
+  font-size: 12px;
+  font-weight: 400;
+}
+.account-access-arrow {
+  color: var(--brand);
+}
+.account-gate-footer {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-top: 16px;
+  padding-top: 7px;
+  border-top: 1px solid var(--stroke);
+}
+.account-gate-browser {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  color: var(--body);
+  font-size: 12px;
+}
+.account-gate-browser svg {
+  flex: 0 0 15px;
+  width: 15px;
+  color: var(--brand);
+}
+.account-gate-footer .musecanto-website {
+  margin: 0;
+  font-size: 12px;
+  text-decoration: none;
+}
+.account-gate-footer .musecanto-website:is(:hover, :focus-visible) {
+  text-decoration: underline;
 }
 .musecanto-website {
   display: inline-flex;

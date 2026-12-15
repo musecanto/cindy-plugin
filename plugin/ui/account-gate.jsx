@@ -1,4 +1,4 @@
-import { ArrowUpRight, Feather, KeyRound, LoaderCircle } from "lucide-react";
+import { ArrowUpRight, BookOpen, Feather, LoaderCircle, PenLine, ShieldCheck } from "lucide-react";
 import { Button } from "./components/button";
 import { t } from "../../i18n/runtime.js";
 
@@ -11,45 +11,69 @@ export function MuseCantoWebsiteLink() {
   );
 }
 
+function AccessOption({ icon: Icon, title, description, primary, onClick, busy }) {
+  const id = primary ? "account-read" : "account-write";
+  return (
+    <Button
+      className="account-access"
+      variant="outline"
+      data-primary={primary || undefined}
+      aria-labelledby={id}
+      aria-describedby={id + "-description"}
+      disabled={busy}
+      onClick={onClick}
+    >
+      <span className="account-access-icon" aria-hidden="true"><Icon /></span>
+      <span className="account-access-copy">
+        <strong id={id}>{title}</strong>
+        <span id={id + "-description"}>{description}</span>
+      </span>
+      <ArrowUpRight className="account-access-arrow" aria-hidden="true" />
+    </Button>
+  );
+}
+
 export function AccountGate({ state, connect, check, busy, error }) {
   const expired = state === "expired";
-  return (
-    <section className="account-gate" aria-labelledby="account-gate-title" aria-busy={busy}>
-      <div className="account-gate-mark" aria-hidden="true">
-        {connect ? <img src="icon.png" alt="" width="56" height="56" /> : <Feather />}
-      </div>
-      <h1 id="account-gate-title">
-        {expired ? t("Reconnect to MuseCanto") : t("Connect to MuseCanto")}
-      </h1>
-      <p>
-        {connect
-          ? expired
-            ? t("Your authorization expired. Reconnect to open your writing desk.")
-            : t("Connect your musecanto.com account to open your articles, references and bookshelf in Cindy.")
-          : t("Open MuseCanto from Cindy’s sidebar to connect your account, then return here.")}
-      </p>
-      {connect ? (
-        <div className="account-gate-actions">
-          <Button onClick={() => connect(false)} disabled={busy}>
-            <KeyRound />
-            {t("Connect read-only")}
-          </Button>
-          <Button variant="outline" onClick={() => connect(true)} disabled={busy}>
-            {t("Connect with writing access")}
-            <ArrowUpRight />
-          </Button>
-        </div>
-      ) : (
+  const title = expired ? t("Reconnect to MuseCanto") : t("Connect to MuseCanto");
+  if (!connect) {
+    return (
+      <section className="account-gate" aria-labelledby="account-gate-title" aria-busy={busy}>
+        <div className="account-gate-mark" aria-hidden="true"><Feather /></div>
+        <h1 id="account-gate-title">{title}</h1>
+        <p>{t("Open MuseCanto from Cindy’s sidebar to connect your account, then return here.")}</p>
         <Button variant="outline" size="sm" onClick={check} disabled={busy}>
           {t("Check connection")}
         </Button>
-      )}
-      {busy && connect && (
-        <div className="account-gate-feedback" role="status">
-          <LoaderCircle className="animate-spin motion-reduce:animate-none" />
-          {t("Waiting for authorization in your browser…")}
+      </section>
+    );
+  }
+
+  return (
+    <section className="account-gate account-gate-desk" aria-labelledby="account-gate-title">
+      <header className="account-gate-intro">
+        <div className="account-gate-mark"><img src="icon.png" alt="" width="52" height="52" /></div>
+        <div>
+          <h1 id="account-gate-title">{title}</h1>
+          <p>{expired
+            ? t("Your authorization expired. Reconnect to open your writing desk.")
+            : t("Choose access for your musecanto.com account.")}</p>
         </div>
-      )}
+      </header>
+      <div className="account-gate-actions" aria-busy={busy}>
+        <AccessOption
+          icon={BookOpen}
+          title={t("Connect read-only")}
+          description={t("Browse articles, references, and books.")}
+          primary busy={busy} onClick={() => connect(false)}
+        />
+        <AccessOption
+          icon={PenLine}
+          title={t("Connect with writing access")}
+          description={t("Also save reviewed edits and sync reading progress.")}
+          busy={busy} onClick={() => connect(true)}
+        />
+      </div>
       {error && (
         <p className="account-gate-feedback" role={error.cancelled ? "status" : "alert"}>
           {error.cancelled
@@ -57,7 +81,17 @@ export function AccountGate({ state, connect, check, busy, error }) {
             : t("Could not connect your account. Try again.")}
         </p>
       )}
-      {connect && <MuseCantoWebsiteLink />}
+      <footer className="account-gate-footer">
+        <div className="account-gate-browser" role="status">
+          {busy ? (
+            <><LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
+              {t("Waiting for authorization in your browser…")}</>
+          ) : (
+            <><ShieldCheck aria-hidden="true" />{t("Authorize in your browser")}</>
+          )}
+        </div>
+        <MuseCantoWebsiteLink />
+      </footer>
     </section>
   );
 }

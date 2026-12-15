@@ -2,7 +2,7 @@
 
 ## 0.10.5
 
-- Connect or reconnect from the MuseCanto writing desk, then continue when browser authorization succeeds.
+- Connect or reconnect from the MuseCanto writing desk, then continue when browser authorization succeeds. The connection screen explains what read-only and writing access allow before you choose.
 - Show account connection guidance in the article picker and task view when Cindy requires setup.
 - Link to the MuseCanto website from the connection screen and account settings. Explain the account requirement and Cindy Community installation in both plugin guides.
 

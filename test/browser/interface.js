@@ -355,6 +355,8 @@ test("the writing desk waits for authorization, recovers from cancellation and o
   const connect = page.getByRole("button", { name: "Connect read-only" });
   const writing = page.getByRole("button", { name: "Connect with writing access" });
   await page.getByRole("heading", { name: "Reconnect to MuseCanto" }).waitFor();
+  assert.equal(await connect.getAttribute("aria-describedby"), "account-read-description");
+  assert.equal(await writing.getAttribute("aria-describedby"), "account-write-description");
   assert.equal(await page.getByRole("link", { name: "MuseCanto website" }).getAttribute("href"),
     "https://musecanto.com/");
   assert.deepEqual(runtime.requests, []);

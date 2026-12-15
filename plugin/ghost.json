@@ -6,7 +6,7 @@
   "description": "Connect your musecanto.com account to browse articles, references, and ebooks in Cindy Desktop. Draft and revise in chat, then review changes before saving them to your MuseCanto workspace.",
   "whenToUse": "Use for MuseCanto articles, drafting, references and reviewed edits. For @MuseCanto text references, pass the bracketed mc- code to resolve_article as query.",
   "version": "0.10.5",
-  "releaseNotes": "Connect or reconnect your musecanto.com account from the writing desk. The article picker and task view show what to do when the account needs setup. Find the MuseCanto website from the connection screen and account settings. The plugin guide explains how to install from the Cindy community marketplace.",
+  "releaseNotes": "Connect or reconnect from the writing desk. Compare read-only and writing access before authorizing in your browser. The picker and task view guide you when your account needs setup.\nFind the MuseCanto website from the connection screen and account settings. The plugin guide explains how to install from the Cindy community marketplace.\nSee your Cindy wallpaper through the article reader and picker. Text scrolls below a transparent toolbar, and the reader shows a matching article title only once.",
   "mainView": {
     "title": "MuseCanto",
     "icon": "folder",
