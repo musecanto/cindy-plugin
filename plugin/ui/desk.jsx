@@ -297,6 +297,7 @@ function Desk() {
   const [refs, setRefs] = useState();
   const [shelf, setShelf] = useState();
   const restoreScroll = useRef(null);
+  const readerPage = useRef(null);
   const refreshTarget = useRef(null);
   const [refreshError, setRefreshError] = useState(null);
   const [layout, setLayout] = useState(() =>
@@ -312,8 +313,10 @@ function Desk() {
   const book = { ...base, bookId: data?.bookId };
   useLayoutEffect(() => {
     if (!data?.organizationSlug) return;
+    const page = readerPage.current;
+    const scrollTarget = page ?? window;
     if (restoreScroll.current != null) {
-      window.scrollTo(0, restoreScroll.current);
+      scrollTarget.scrollTo(0, restoreScroll.current);
       restoreScroll.current = null;
     }
     // Preserve the original destination until a failed restore is retried or dismissed.
@@ -342,17 +345,17 @@ function Desk() {
       try {
         localStorage.setItem(
           "musecanto.navigation." + data.userId,
-          JSON.stringify({ ...location, scroll: window.scrollY }),
+          JSON.stringify({ ...location, scroll: page?.scrollTop ?? window.scrollY }),
         );
       } catch {
         // Navigation is optional when local storage is full.
       }
     }
     save();
-    window.addEventListener("scrollend", save);
+    scrollTarget.addEventListener("scrollend", save);
     window.addEventListener("pagehide", save);
     return () => {
-      window.removeEventListener("scrollend", save);
+      scrollTarget.removeEventListener("scrollend", save);
       window.removeEventListener("pagehide", save);
     };
   }, [data, tab, refs, shelf, view, openBook, op.busy, op.error]);
@@ -591,6 +594,7 @@ function Desk() {
         {view.kind === "reader" && (
           <Reader
             data={view}
+            scrollRef={readerPage}
             onRawChange={(raw) => setView({ ...view, raw })}
             busy={op.busy}
             keep={() => keep(view.article)}

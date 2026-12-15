@@ -898,9 +898,9 @@ test("desk resumes the selected workspace, library, page, reader and list positi
   assert.deepEqual(await page.evaluate(() => demo.calls.at(-1).args), {
     userId: "author", organizationSlug: "editorial-studio", documentId: "article-9",
   });
-  await page.evaluate(() => window.scrollTo(0, 420));
+  await page.locator(".reading-page").evaluate((el) => el.scrollTo(0, 420));
   await page.reload();
-  await page.waitForFunction(() => window.scrollY === 420);
+  await page.waitForFunction(() => document.querySelector(".reading-page")?.scrollTop === 420);
   await page.locator(".reading-bar #nav button").click();
   await page.getByText("Previous page").waitFor();
   assert.equal(await page.evaluate(() => window.scrollY), saved.listScroll);
@@ -1137,12 +1137,13 @@ test("new chat insertion explains @mc, updates the choice and stays visible in a
   await page.evaluate(() => { window.demo.markdown = "很长的正文。".repeat(300); });
   await page.locator(".read-row").nth(1).click();
   await page.locator(".reader").waitFor();
-  await page.locator("main").evaluate((main) => main.scrollTop = 800);
+  await page.locator(".reading-page").evaluate((el) => el.scrollTop = 800);
   await page.locator(".reading-bar .cite").click();
   assert.equal(await title.textContent(), "第二篇");
   assert.ok(await guide.evaluate((el) => {
     const box = el.getBoundingClientRect(), main = el.closest("main");
-    return main.scrollTop > 0 && box.top >= 0 && box.bottom <= main.getBoundingClientRect().bottom;
+    return main.querySelector(".reading-page").scrollTop === 800 &&
+      box.top >= 0 && box.bottom <= main.getBoundingClientRect().bottom;
   }));
   const calls = await page.evaluate(() => window.demo.calls);
   assert.deepEqual(calls.map((c) => c.name), [
@@ -1205,6 +1206,44 @@ test("a reference card requires a separate click to change the editing target", 
   });
 });
 
+test("article wallpaper extends through the toolbar, formatted text and Markdown source", async (t) => {
+  const title = "Along the river";
+  const markdown = "# " + title + "\n\n## Morning\n\nA first line.\n\n# A different title\n\n" +
+    "Across the water.\n\n".repeat(50);
+  for (const [surface, theme, width] of [["desk", "light", 880], ["picker", "dark", 320]]) {
+    const page = await openPlugin(browser, { surface, width, height: 560, theme, stories: [[title, "Excerpt"]] });
+    t.after(() => page.close());
+    await page.addStyleTag({ content: "html, body { background-color: transparent !important; }" });
+    await page.evaluate((text) => { window.demo.markdown = text; }, markdown);
+    await page.locator(surface === "desk" ? ".story h2 button" : ".read-row").click();
+    await page.locator(".prose").waitFor();
+    const bar = page.locator(".reading-bar");
+    const background = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).backgroundColor);
+    const transparent = "rgba(0, 0, 0, 0)";
+    assert.match(await background("main"), /\/ 0\.12\)$/);
+    for (const selector of [".reader", ".reading-bar", ".reading-page", ".reading-content", ".prose"]) {
+      assert.equal(await background(selector), transparent, selector);
+    }
+    const toolbar = () => bar.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.backgroundColor, style.backdropFilter, getComputedStyle(el, "::before").content];
+    });
+    assert.deepEqual(await toolbar(), [transparent, "none", "none"]);
+    const viewport = page.locator(".reading-page");
+    await viewport.evaluate((el) => el.scrollTo(0, 420));
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".reading-title")).opacity === "1");
+    assert.deepEqual(await toolbar(), [transparent, "none", "none"]);
+    assert.equal(await viewport.evaluate((el) => el.scrollTop), 420);
+    const header = await bar.boundingBox();
+    assert.equal((await viewport.boundingBox()).y, header.y + header.height);
+    assert.deepEqual(await page.locator(".reader h1").allTextContents(), [title, "A different title"]);
+    await page.getByRole("button", { name: "Markdown source" }).click();
+    assert.equal(await page.locator(".manuscript").textContent(), markdown);
+    assert.equal(await background(".manuscript"), transparent);
+    await fits(page);
+  }
+});
+
 for (const surface of ["desk", "picker", "article"]) {
   test("long article keeps navigation and reading progress visible · " + surface, async (t) => {
     const page = await openPlugin(browser, {
@@ -1228,14 +1267,14 @@ for (const surface of ["desk", "picker", "article"]) {
       )
       .click();
     await page.locator(".prose").waitFor();
-    await page.evaluate(() => {
-      (document.querySelector(".quick") || document.scrollingElement).scrollTop = 700;
-    });
+    await page.keyboard.press("PageDown");
     await page.waitForFunction(
       () => getComputedStyle(document.querySelector(".reading-title")).opacity === "1",
     );
+    assert.ok(await page.locator(".reading-page").evaluate((el) => el.scrollTop > 0));
     const bar = page.locator(".reading-bar");
     assert.ok(Math.abs((await bar.boundingBox()).y) < 1);
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
     const progress = await bar.evaluate(
       (el) => new DOMMatrix(getComputedStyle(el, "::after").transform).a,
     );

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.4
+
+- Let the Cindy wallpaper show through article previews and the picker. The text scrolls below the toolbar so both share the book reader’s System background throughout the article.
+- Center the text column and show a matching opening Markdown heading once. The source view keeps the full manuscript.
+
 ## 0.10.3
 
 - Update the open desk and settings when Cindy switches between English and Simplified Chinese. Keep the current draft, search and reading position. Other languages fall back to English.

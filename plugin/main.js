@@ -163,7 +163,7 @@ async function connect(callId, accountId) {
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.10.3" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.10.4" },
   });
   if (init.protocolVersion !== protocol)
     throw new Error(t("This MuseCanto MCP protocol version is unsupported."));

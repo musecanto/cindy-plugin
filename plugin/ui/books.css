@@ -361,12 +361,9 @@
   }
 }
 
-body:has(.desk, .folio, .opening-book) {
-  background: transparent;
-}
 .folio.auto,
 main.opening-book {
-  background: color-mix(in srgb, var(--card) 12%, transparent);
+  background: var(--reading-surface);
 }
 .folio.auto {
   --stroke: color-mix(in srgb, var(--fg) 12%, transparent);

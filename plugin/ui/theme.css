@@ -22,6 +22,8 @@
 :root {
   --canvas: var(--panel-bg, var(--color-background-primary, light-dark(#f9f8f5, #19191b)));
   --card: light-dark(#fffefa, #242425);
+  --reading-surface: color-mix(in srgb, var(--card) 12%, transparent);
+  --glass: color-mix(in srgb, var(--card) 58%, transparent);
   --fg: var(--text-primary, var(--color-text-primary, light-dark(#292623, #f4f1eb)));
   --sub: light-dark(#746e66, #b2ada7);
   --body: light-dark(#615c55, #c5c1bb);
@@ -57,6 +59,9 @@ body {
   font: 14px/1.6 var(--sans);
   overflow-wrap: anywhere;
   -webkit-font-smoothing: antialiased;
+}
+body:has(.desk, .folio, .opening-book, .compact .reader, .picker-controls) {
+  background: transparent;
 }
 button,
 [role="option"] {
@@ -570,12 +575,15 @@ svg {
   animation: fade 0.26s ease-out both;
 }
 .story {
+  background: var(--glass);
+  border-color: color-mix(in srgb, var(--fg) 12%, transparent);
   display: flex;
   flex-direction: column;
   padding: 21px 22px 14px;
   min-height: 215px;
   position: relative;
   transition:
+    background-color 0.2s,
     box-shadow 0.2s,
     border-color 0.2s;
   isolation: isolate;
@@ -584,6 +592,9 @@ svg {
 .story:hover {
   box-shadow: 0 4px 17px #4120050c;
   border-color: color-mix(in srgb, var(--brand) 36%, var(--stroke));
+}
+.story:not(.feature):hover {
+  background: color-mix(in srgb, var(--card) 78%, transparent);
 }
 .byline {
   color: var(--sub);
@@ -658,7 +669,7 @@ svg {
   grid-column: 1/-1;
   position: relative;
   overflow: hidden;
-  background: var(--paper);
+  background: color-mix(in srgb, var(--paper) 66%, transparent);
   isolation: isolate;
   border: 0;
   border-radius: 16px;
@@ -746,31 +757,77 @@ svg {
   padding: clamp(18px, 4vw, 54px);
   margin-top: 14px;
 }
-.reader h1,
+.reading-content > h1,
 .writer .title-input,
-.focused h1 {
+.focused > .paper > h1 {
   font: bold clamp(23px, 3.2vw, 36px)/1.42 var(--serif);
   margin: 22px 0;
 }
-.paper.reader {
-  /* A transform on the paper would move the sticky toolbar during entry. */
-  animation: none;
-  --gutter: clamp(18px, 4vw, 48px);
-  padding: 0 var(--gutter) var(--gutter);
-  margin-top: 0;
+.desk.focused:has(> .reader),
+.compact:has(> .reader) {
+  display: flex;
+  flex-direction: column;
+  max-width: none;
+  padding: 0;
+}
+.desk.focused:has(> .reader) {
+  height: 100dvh;
+}
+.task:has(> .reader) {
+  max-height: min(100dvh, var(--available-height, 100dvh));
+}
+main:has(> .reader, > .picker-controls) {
+  background: var(--reading-surface);
+  --stroke: color-mix(in srgb, var(--fg) 13%, transparent);
+  --sub: color-mix(in srgb, var(--fg) 73%, var(--card));
+}
+/* Only the manuscript scrolls. The toolbar shares the page's wallpaper at every position. */
+.reader {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  timeline-scope: --article-scroll;
+}
+.reading-page {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable both-edges;
+  outline-offset: -1px;
+  scroll-timeline: --article-scroll block;
+  mask-image: linear-gradient(transparent, black 14px, black calc(100% - 10px), transparent);
+}
+.reading-content {
+  width: calc(100% - clamp(36px, 9vw, 112px));
+  max-width: 44rem;
+  margin-inline: auto;
+  padding-block: clamp(24px, 5vh, 52px) 12vh;
 }
 .reading-bar {
-  position: sticky;
-  z-index: 5;
-  top: 0;
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 0 calc(-1 * var(--gutter));
-  padding: 12px clamp(12px, 2vw, 24px);
-  background: var(--card);
-  border-radius: 15px 15px 0 0;
+  padding: 12px clamp(12px, 2vw, 28px);
   border-bottom: 1px solid var(--stroke);
+}
+.reading-bar [data-variant="outline"] {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--fg) 19%, transparent);
+  box-shadow: none;
+}
+.picker-controls :is(.choice, input),
+.shelf-tabs .search input {
+  background: var(--glass);
+  box-shadow: none;
+}
+.reading-bar [data-variant="outline"]:hover {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+}
+.picker-controls :is(.choice:hover, input:focus),
+.shelf-tabs .search input:focus {
+  background: var(--hover);
 }
 .reading-bar .actions {
   flex-wrap: nowrap;
@@ -782,16 +839,20 @@ svg {
 .reading-title {
   flex: 1;
   font-size: 14px;
+  font-weight: 560;
   min-width: 0;
 }
 .reading-meta {
   display: flex;
   gap: 8px;
   align-items: center;
-  margin-top: clamp(20px, 3vw, 36px);
+  color: var(--sub);
 }
 .reading-meta [data-slot="badge"] {
   margin-right: 4px;
+  background: color-mix(in srgb, var(--brand) 11%, transparent);
+  color: var(--brand);
+  border: 0;
 }
 .reading-bar::after {
   content: "";
@@ -802,14 +863,14 @@ svg {
   transform-origin: left;
   transform: scaleX(0);
 }
-@supports (animation-timeline: scroll()) {
+@supports (timeline-scope: --article-scroll) {
   .reading-bar::after {
     animation: reading-progress linear both;
-    animation-timeline: scroll();
+    animation-timeline: --article-scroll;
   }
   .reading-title {
     animation: reveal-title linear both;
-    animation-timeline: scroll();
+    animation-timeline: --article-scroll;
     animation-range: 80px 150px;
     opacity: 0;
   }
@@ -824,10 +885,38 @@ svg {
     opacity: 1;
   }
 }
-.reader > h1 {
-  margin: 14px 0 4px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--stroke);
+.reading-content > h1 {
+  margin: 16px 0 0;
+  font-size: clamp(24px, 3.5vw, 34px);
+  text-wrap: balance;
+}
+.reading-content > h1::after {
+  content: "";
+  display: block;
+  margin-top: 20px;
+  width: 36px;
+  height: 2px;
+  background: var(--brand);
+}
+.reading-content > :is(.prose, .manuscript) {
+  padding-top: 24px;
+}
+.reading-content .prose > :first-child {
+  margin-top: 0;
+}
+.desk .reading-content .prose {
+  font-size: clamp(16px, 1.9vw, 18px);
+  letter-spacing: 0.012em;
+}
+.reading-content .prose blockquote {
+  color: var(--body);
+}
+.reading-content .prose :is(pre, code) {
+  background: var(--glass);
+}
+.reading-content .prose pre code {
+  background: transparent;
+  padding: 0;
 }
 @media (max-width: 760px) {
   .reading-bar {
@@ -1081,10 +1170,11 @@ svg {
   padding: 17px;
   border-radius: 13px;
 }
-.compact .reader {
-  margin-top: 0;
-  --gutter: 17px;
-  padding-top: 0;
+.compact .reading-content {
+  padding-block: 20px 32px;
+}
+.picker-results .result {
+  background: var(--glass);
 }
 .quick {
   display: flex;
@@ -1094,7 +1184,7 @@ svg {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-.quick > :not(.picker-results) {
+.quick > :not(.picker-results, .reader) {
   flex-shrink: 0;
 }
 .quick .compact-head {
@@ -1222,12 +1312,6 @@ svg {
 }
 .quick .pages {
   margin: 10px 0;
-}
-.quick:has(.reader) {
-  padding-top: 0;
-}
-.quick .reading-bar {
-  border-radius: 0;
 }
 .quick .reading-bar .actions span,
 .quick .reading-bar nav span {
@@ -1561,21 +1645,6 @@ svg {
   }
   .read-row span {
     -webkit-line-clamp: 1;
-  }
-  .compact .reader {
-    --gutter: 0px;
-    border: 0;
-    background: none;
-    padding: 0;
-  }
-  .compact .reading-bar {
-    margin-inline: -14px;
-    padding-inline: 12px;
-    border-radius: 0;
-    background: var(--canvas);
-  }
-  .compact:has(.reader) {
-    padding-top: 0;
   }
   .prose {
     font-size: 15px;

@@ -5,8 +5,8 @@
   "name": "MuseCanto",
   "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
   "whenToUse": "Use for MuseCanto articles, drafting, references and reviewed edits. For @MuseCanto text references, pass the bracketed mc- code to resolve_article as query.",
-  "version": "0.10.3",
-  "releaseNotes": "Switch between English and Simplified Chinese with Cindy while keeping your draft, search and reading position. Correct English singular and plural forms for characters, notes and search matches.",
+  "version": "0.10.4",
+  "releaseNotes": "See your Cindy wallpaper through the article reader and picker. Text scrolls below a transparent toolbar, and the reader shows a matching article title only once.",
   "mainView": {
     "title": "MuseCanto",
     "icon": "folder",
