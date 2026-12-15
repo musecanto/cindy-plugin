@@ -34,7 +34,7 @@ for (const name of ["desk", "settings", "card"]) {
             contents:
               read("i18n/runtime.js").replace("/* @translations */ {}", () =>
                 read("i18n/zh-CN.json"),
-              ) + "\nexport { t, setLocale, locale };",
+              ) + "\nexport { t, plural, actionLabel, destinationLabel, setHostLocale, locale };",
           }));
         },
       },

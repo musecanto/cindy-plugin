@@ -15,7 +15,7 @@ import { Button } from "./components/button";
 import { Badge } from "./components/badge";
 import { Back, Empty, IconButton, LibraryIcon } from "./common";
 import { cardReading, readingKey, materialTitle } from "./reading-state";
-import { t } from "../../i18n/runtime.js";
+import { t, plural, actionLabel, destinationLabel } from "../../i18n/runtime.js";
 
 export function External({ article, open }) {
   let url;
@@ -120,19 +120,20 @@ export function Reader({ data, open, keep, action, busy, back, workspace, librar
   );
 }
 export function Proposal({ proposal: p, decide, busy, targets, target }) {
+  const label = actionLabel(p);
   return (
     <section className="sheet review">
       <Badge variant="secondary">{t("Review changes")}</Badge>
       <small>
         {[
           p.organizationSlug,
-          p.destination,
+          destinationLabel(p),
           p.version != null && t("Revision {version}", { version: p.version }),
         ]
           .filter(Boolean)
           .join(" / ")}
       </small>
-      <h2>{p.title || p.label}</h2>
+      <h2>{p.title || label}</h2>
       {target && !p.attempted && targets?.length > 0 && (
         <label className="clip-target">
           {t("Also attach to an article from the current list")}
@@ -167,7 +168,7 @@ export function Proposal({ proposal: p, decide, busy, targets, target }) {
       <div className="actions">
         <Button className="primary" disabled={busy} onClick={() => decide("confirm_save", p)}>
           <Check />
-          {p.attempted ? t("Retry previous save") : p.label}
+          {p.attempted ? t("Retry previous save") : label}
         </Button>
         <Button variant="outline" disabled={busy} onClick={() => decide("dismiss_preview", p)}>
           {p.attempted ? t("Result verified; close preview") : t("Dismiss preview")}
@@ -206,7 +207,7 @@ export function EbookCard({ item, scope, openBook, busy }) {
         {count > 0 && (
           <span>
             <NotebookPen size={14} />
-            {t("{count} notes", { count })}
+            {plural(count, "{count} note", "{count} notes")}
           </span>
         )}
         {saved.chapter && <span>{saved.percent}%</span>}

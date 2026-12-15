@@ -31,7 +31,7 @@ import {
 import { ReaderTitle, ReadingSettings, useReaderPreferences } from "./reader-preferences";
 import { BookNotes } from "./book-notes";
 import { selectedPassage, markPassages } from "./annotations";
-import { t } from "../../i18n/runtime.js";
+import { t, plural } from "../../i18n/runtime.js";
 
 const narrow = () => window.matchMedia("(max-width: 800px)").matches;
 function Matches({ book, query, visit }) {
@@ -68,7 +68,7 @@ function Matches({ book, query, visit }) {
           ? t("Searching this book…")
           : items.length === limit
             ? t("First 80 matches · refine your search")
-            : t("{count} matches", { count: items.length })}
+            : plural(items.length, "{count} match", "{count} matches")}
       </small>
       {items.map((item, i) => (
         <button

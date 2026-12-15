@@ -13,8 +13,8 @@ import {
 } from "lucide-react";
 import { Button } from "./components/button";
 import { Notice, Choice, IconButton, Receipt, useRequest } from "./common";
-import { askRuntime, hostLocale } from "./bridge";
-import { t, locale } from "../../i18n/runtime.js";
+import { askRuntime, watchHostLocale } from "./bridge";
+import { t } from "../../i18n/runtime.js";
 
 async function change(path, method, body) {
   const response = await fetch("/oauth/account/" + path, {
@@ -237,7 +237,5 @@ function Settings() {
     </main>
   );
 }
-hostLocale().then(() => {
-  document.documentElement.lang = locale;
-  createRoot(document.getElementById("root")).render(<Settings />);
-});
+const root = createRoot(document.getElementById("root"));
+watchHostLocale(() => root.render(<Settings />));

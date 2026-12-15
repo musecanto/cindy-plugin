@@ -12,6 +12,24 @@ Install development dependencies with `npm ci`, build with `python scripts/build
 
 Keep protocol keys, OAuth client identifiers, tool names, and persisted task IDs stable. When editing wording, update the English source, the corresponding Simplified Chinese messages, and the two READMEs as appropriate. Runtime language follows the host. Use named placeholders in translated messages, and keep user content outside translation keys.
 
+### Interface language
+
+Write complete English messages in `t("…")` and add the corresponding translations to `i18n/zh-CN.json`. For a count, pass the number and both English forms to `plural(count, "{count} note", "{count} notes")`. Translate both forms, even when they share the same Chinese wording. Keep messages literal so the package tests can detect unused translations.
+
+| English | 简体中文 | Usage |
+| --- | --- | --- |
+| Workspace | 工作区 | Account workspace |
+| Library | 知识库 | A named collection in a workspace |
+| Articles | 稿件库 | Desk tab |
+| Article | 稿件 | A single document |
+| Draft | 草稿 | Local work in progress |
+| References | 素材库 | Desk tab |
+| Reference | 素材 | A saved source |
+| Bookshelf | 书架 | Desk tab |
+| Reading notes | 阅读笔记 | Notes for a book |
+| Excerpt | 摘录 | Quoted text |
+| Highlight | 划线摘录 | Action on selected text |
+
 ## Release a version
 
 Update `plugin/ghost.json` and the client version strings, document the changes in `CHANGELOG.md`, then run the local checks and validate `dist/plugin/` with Cindy Forge. Push a matching `vMAJOR.MINOR.PATCH` tag from the reviewed commit. CI checks the tag against the manifest, runs the tests, and publishes a GitHub Release with the versioned package, a stable `musecanto.cindy` download, and SHA-256 checksums.

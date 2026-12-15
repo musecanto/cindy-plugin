@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { test } from "node:test";
+import { transformSync } from "esbuild";
 import { fixture } from "./fixture.js";
 
 const base = new URL("../dist/plugin/", import.meta.url);
@@ -102,22 +103,43 @@ test("manifest translations follow the English schema and cover every tool", () 
     assert.equal(english.tools[tool.name].description, tool.description);
 });
 
-test("all interface strings have a Simplified Chinese translation with the same placeholders", () => {
+test("interface messages have matching translations and no unused entries", () => {
   const translated = JSON.parse(
     readFileSync(new URL("../i18n/zh-CN.json", import.meta.url), "utf8"),
   );
-  const views = readdirSync(new URL("../plugin/ui/", import.meta.url)).filter((name) =>
-    /\.jsx?$/.test(name),
-  );
-  for (const file of ["main.js", ...views.map((name) => "ui/" + name)]) {
-    const source = readFileSync(new URL("../plugin/" + file, import.meta.url), "utf8");
-    for (const match of source.matchAll(/(?:\bt\(\s*|data-i18n(?:-aria)?=)"([^"\n]+)"/g)) {
-      assert.ok(translated[match[1]], file + ": " + match[1]);
+  const used = new Set();
+  const views = readdirSync(new URL("../plugin/ui/", import.meta.url), { recursive: true })
+    .filter((name) => /\.[jt]sx?$/.test(name));
+  for (const file of ["i18n/runtime.js", "plugin/main.js", ...views.map((name) => "plugin/ui/" + name)]) {
+    const source = readFileSync(new URL("../" + file, import.meta.url), "utf8");
+    const check = (message) => {
+      assert.ok(translated[message]?.trim(), file + ": " + message);
+      used.add(message);
+    };
+    for (const match of source.matchAll(/\bt\(\s*"([^"\n]+)"/g)) check(match[1]);
+    for (const match of source.matchAll(/\bplural\([^,]+,\s*"([^"]+)",\s*"([^"]+)"/g)) {
+      check(match[1]);
+      check(match[2]);
     }
   }
+  assert.deepEqual(Object.keys(translated).filter((key) => !used.has(key)), []);
   const slots = (value) => Array.from(value.matchAll(/\{\w+\}/g), (match) => match[0]).sort();
   for (const [source, translation] of Object.entries(translated))
     assert.deepEqual(slots(source), slots(translation), source);
+});
+
+test("JSX text and accessible names use translated messages", () => {
+  const base = new URL("../plugin/ui/", import.meta.url);
+  const literals = new Set(["MuseCanto", "Ctrl K", "@mc", "Aa"]);
+  for (const file of readdirSync(base, { recursive: true }).filter((name) => /\.[jt]sx$/.test(name))) {
+    // Normalize JSX children and literal attributes to props before inspecting them.
+    const source = readFileSync(new URL(file, base), "utf8");
+    const { code } = transformSync(source, { loader: "tsx", jsx: "automatic", charset: "utf8" });
+    const props = /(?:\bchildren|\btitle|\balt|\bplaceholder|"aria-label"|\blabel):\s*(?:\[\s*)?"([^"\n]+)"/g;
+    for (const [, text] of code.matchAll(props)) {
+      if (/\p{L}/u.test(text)) assert.ok(literals.has(text.trim()), file + ": " + text);
+    }
+  }
 });
 
 test("tool errors follow the host language with an English fallback", async () => {
@@ -130,4 +152,19 @@ test("tool errors follow the host language with an English fallback", async () =
   f.options.locale = "fr";
   f.boot();
   assert.equal((await f.call("current_article", {}, "")).content[0].text, english);
+});
+
+test("live language changes override initial context and signal pages without account data", async () => {
+  const f = fixture();
+  const error = async () => (await f.call("current_article", {}, "")).content[0].text;
+  await f.updateContext({ uiLocale: "zh-CN", locale: "en", organization: { id: "private" } });
+  assert.match(await error(), /消息/);
+  assert.deepEqual(f.localeEvents, [{ type: "locale-changed" }]);
+  await f.updateContext({ uiLocale: "fr", locale: "zh-CN" });
+  assert.match(await error(), /Send the first message/);
+  await f.updateContext({ locale: "zh-CN" });
+  assert.match(await error(), /消息/);
+  await f.updateContext({});
+  assert.match(await error(), /Send the first message/);
+  assert.equal(f.writes.length, 0);
 });

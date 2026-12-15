@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.3
+
+- Update the open desk and settings when Cindy switches between English and Simplified Chinese. Keep the current draft, search and reading position. Other languages fall back to English.
+- Use singular English labels for one character, one note and one search match.
+
 ## 0.10.2
 
 - Remove the Stars tab and article star buttons from the desk. If the desk was last open on Stars, it now opens the article library in the same workspace.

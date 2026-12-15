@@ -2,6 +2,8 @@
 
 [简体中文](README.zh-CN.md) · [Download the latest plugin](https://github.com/musecanto/cindy-plugin/releases/latest/download/musecanto.cindy)
 
+MuseCanto follows Cindy’s interface language. It uses Simplified Chinese when selected and English by default for all other languages. You can switch languages while writing or reading. Your articles, books and notes stay in their original language.
+
 Find a MuseCanto article, collect references, and review edits in Cindy Desktop. You can choose an article before sending your first message. Each task keeps its own article and pending preview.
 
 ## Install

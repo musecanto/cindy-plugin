@@ -37,11 +37,11 @@ import {
   articleArgs,
 } from "./common";
 import { EbookCard, Materials, Proposal, Reader } from "./reading";
-import { askRuntime, hostLocale } from "./bridge";
+import { askRuntime, watchHostLocale } from "./bridge";
 import { ReferenceReader } from "./reference-reader";
 import { readingKey, retainExcerpt } from "./reading-state";
 import { Landscape } from "./landscape";
-import { t, locale } from "../../i18n/runtime.js";
+import { t, plural } from "../../i18n/runtime.js";
 
 const request = (tool, args = {}) => askRuntime("musecanto.desk", { type: "request", tool, args });
 const keyFor = (name, data) =>
@@ -109,7 +109,7 @@ function Draft({ data, busy, submit, back }) {
       />
       <div className="line">
         <small>
-          {t("{count} characters", { count: draft.markdown.length.toLocaleString(locale) })}
+          {plural(draft.markdown.length, "{count} character", "{count} characters")}
         </small>
         <Button disabled={busy || !valid || !data.writable} onClick={() => submit(draft)}>
           {t("Preview before saving")}
@@ -302,7 +302,12 @@ function Desk() {
   const [layout, setLayout] = useState(() =>
     localStorage.getItem("musecanto.layout") === "list" ? "list" : "grid",
   );
-  const [message, setMessage] = useState("");
+  const [receipt, setReceipt] = useState(null);
+  const message = receipt?.title != null
+    ? t("Kept “{title}”. Open MuseCanto in a task header to use it.", { title: receipt.title })
+    : receipt?.highlightFailed
+      ? t("Excerpt saved to references, but the highlight could not be saved on this device.")
+      : receipt && t("Excerpt saved to references.");
   const base = { userId: data?.userId, organizationSlug: data?.organizationSlug };
   const book = { ...base, bookId: data?.bookId };
   useLayoutEffect(() => {
@@ -362,7 +367,7 @@ function Desk() {
     setShelf(page.shelf);
     setOpenBook(page.book);
     setView(page.view);
-    setMessage("");
+    setReceipt(null);
   }
   function discardPage() {
     setData(null);
@@ -409,7 +414,7 @@ function Desk() {
     op.run(async () => {
       setShelf(await loadShelf(base, query, previous, notes));
       setTab("shelf");
-      setMessage("");
+      setReceipt(null);
     });
   }
   function openSource({ ebookId, noteId }) {
@@ -427,14 +432,14 @@ function Desk() {
     op.run(async () => {
       setRefs(await loadReferences(base, query, previous));
       setTab("refs");
-      setMessage("");
+      setReceipt(null);
     });
   }
   function read(article) {
     op.run(async () => {
       const reader = await request("read_article", articleArgs(data, article));
       setView({ ...reader, scroll: window.scrollY });
-      setMessage("");
+      setReceipt(null);
       window.scrollTo(0, 0);
     });
   }
@@ -447,11 +452,7 @@ function Desk() {
           article,
         ),
       );
-      setMessage(
-        t("Kept “{title}”. Open MuseCanto in a task header to use it.", {
-          title: result.article.name,
-        }),
-      );
+      setReceipt({ title: result.article.name });
       window.scrollTo(0, 0);
     });
   }
@@ -460,7 +461,7 @@ function Desk() {
     op.clear();
     restoreScroll.current = view?.scroll || 0;
     setView(null);
-    setMessage("");
+    setReceipt(null);
   }
   function preview(draft) {
     op.run(async () => {
@@ -479,13 +480,9 @@ function Desk() {
         if (result.kind === "saved") {
           try {
             retainExcerpt(base, p);
-            setMessage(t("Excerpt saved to references."));
+            setReceipt({ highlightFailed: false });
           } catch {
-            setMessage(
-              t(
-                "Excerpt saved to references, but the highlight could not be saved on this device.",
-              ),
-            );
+            setReceipt({ highlightFailed: true });
           }
         }
         return;
@@ -652,7 +649,7 @@ function Desk() {
               disabled={op.busy}
               onClick={() => {
                 op.clear();
-                setMessage("");
+                setReceipt(null);
                 setView({ kind: data.pending ? "preview" : "draft", scroll: window.scrollY });
                 window.scrollTo(0, 0);
               }}
@@ -681,7 +678,7 @@ function Desk() {
                 else if (value === "shelf") browseShelf(shelf?.query, null, shelf?.notes);
                 else {
                   setTab(value);
-                  setMessage("");
+                  setReceipt(null);
                   op.clear();
                 }
               }}
@@ -821,9 +818,5 @@ function Brand() {
     </div>
   );
 }
-awaitHost();
-async function awaitHost() {
-  await hostLocale();
-  document.documentElement.lang = locale;
-  createRoot(document.getElementById("root")).render(<Desk />);
-}
+const root = createRoot(document.getElementById("root"));
+watchHostLocale(() => root.render(<Desk />));

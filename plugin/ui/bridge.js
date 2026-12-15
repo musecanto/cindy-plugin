@@ -1,12 +1,36 @@
-import { setLocale, t } from "../../i18n/runtime.js";
+import { locale, setHostLocale, t } from "../../i18n/runtime.js";
 
-export async function hostLocale() {
-  try {
-    const { context } = await (await fetch("/app-context")).json();
-    setLocale(context?.uiLocale ?? context?.locale);
-  } catch {
-    setLocale("en");
+// One subscription per page. Render into the same React root to retain open views and edits.
+export function watchHostLocale(render) {
+  const channel = new BroadcastChannel("musecanto.locale");
+  let revision = 0;
+  let rendered;
+  async function refresh() {
+    const request = ++revision;
+    let context;
+    try {
+      const response = await fetch("/app-context", { cache: "no-store" });
+      if (response.ok) context = (await response.json()).context;
+    } catch {
+      // A missing context uses English.
+    }
+    if (request !== revision) return;
+    setHostLocale(context);
+    if (rendered === locale) return;
+    rendered = locale;
+    document.documentElement.lang = locale;
+    render();
   }
+  channel.onmessage = ({ data }) => {
+    if (data?.type === "locale-changed") refresh();
+  };
+  window.addEventListener("pagehide", (event) => {
+    if (!event.persisted) channel.close();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) refresh();
+  });
+  refresh();
 }
 
 export async function askRuntime(channelName, payload) {

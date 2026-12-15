@@ -163,7 +163,7 @@ async function connect(callId, accountId) {
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.10.2" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.10.3" },
   });
   if (init.protocolVersion !== protocol)
     throw new Error(t("This MuseCanto MCP protocol version is unsupported."));
@@ -552,9 +552,17 @@ function changePreview(before, after) {
   };
 }
 
+function localizedOperation(operation) {
+  return {
+    ...operation,
+    label: actionLabel(operation),
+    ...(operation.defaultDestination && { destination: destinationLabel(operation) }),
+  };
+}
+
 function pendingPreview(pending) {
   return pending && !pending.receipt
-    ? { proposalId: pending.id, attempted: pending.attempted, ...pending.preview }
+    ? { proposalId: pending.id, attempted: pending.attempted, ...localizedOperation(pending.preview) }
     : null;
 }
 
@@ -756,6 +764,7 @@ async function handle(msg, session, desk = false, deskAccount) {
   const show = (kind, fields) => ({ kind, userId, ...fields });
   function propose(tool, input, preview) {
     checkWritable();
+    preview = localizedOperation(preview);
     if (desk && state.pending && !state.pending.receipt)
       throw new Error(t("Save or dismiss the pending preview first."));
     if (state.pending?.attempted && !state.pending.receipt)
@@ -932,9 +941,10 @@ async function handle(msg, session, desk = false, deskAccount) {
               bookId: args.bookId,
             })
           ).resource.name
-        : t("Content inbox");
+        : undefined;
       return propose("create_document", input, {
-        label: desk ? t("Create article") : t("Create and use article"),
+        action: desk ? "create" : "createAndUse",
+        ...(!args.bookId && { defaultDestination: "inbox" }),
         organizationSlug: space,
         title: name,
         destination,
@@ -961,7 +971,7 @@ async function handle(msg, session, desk = false, deskAccount) {
           markdown,
         },
         {
-          label: t("Apply changes"),
+          action: "revise",
           organizationSlug: current.organizationSlug,
           title: article.name,
           version: article.version,
@@ -975,7 +985,8 @@ async function handle(msg, session, desk = false, deskAccount) {
       const input = { organizationSlug: space, documentId: target?.id };
       const preview = {
         organizationSlug: space,
-        destination: target?.name || t("My references"),
+        destination: target?.name,
+        ...(!target?.name && { defaultDestination: "references" }),
       };
       if (desk && args.location?.ebookId && args.location.noteId) {
         const { ebookId, noteId } = args.location;
@@ -983,7 +994,7 @@ async function handle(msg, session, desk = false, deskAccount) {
           ...input, ebookId, noteId, quote: args.text, comment: args.comment ?? "",
           ...(args.selection && { selection: args.selection }),
         }, {
-          ...preview, excerpt: true, location: args.location, label: t("Save reference"),
+          ...preview, excerpt: true, location: args.location, action: "save",
           title: args.title, text: args.text, comment: args.comment,
         });
       }
@@ -1000,7 +1011,7 @@ async function handle(msg, session, desk = false, deskAccount) {
           { ...input, materialId: resource.id },
           {
             ...preview,
-            label: t("Attach existing reference"),
+            action: "attach",
             title: resource.title || resource.kind,
             text: resource.text || resource.sourceUrl,
           },
@@ -1022,7 +1033,7 @@ async function handle(msg, session, desk = false, deskAccount) {
         {
           ...preview,
           ...(desk && { excerpt: true, location: args.location }),
-          label: target ? t("Save and attach reference") : t("Save reference"),
+          action: target ? "saveAndAttach" : "save",
           title: args.title,
           text: args.text,
           sourceUrl,
@@ -1045,6 +1056,7 @@ async function handle(msg, session, desk = false, deskAccount) {
       const article = args.documentId ? await readArticle(call, space, args.documentId) : null;
       pending.id = crypto.randomUUID();
       pending.input.documentId = article?.id;
+      pending.preview.defaultDestination = article?.name ? undefined : "references";
       pending.preview.destination = article?.name || t("My references");
       pending.preview.documentId = article?.id;
       persist();
@@ -1055,7 +1067,7 @@ async function handle(msg, session, desk = false, deskAccount) {
       const p = state.pending;
       if (!p || p.id !== args.proposalId)
         throw new Error(t("This preview is no longer available. Open the latest preview."));
-      if (p.receipt) return p.receipt;
+      if (p.receipt) return localizedOperation(p.receipt);
       if (Date.now() - p.time >= replayWindow) {
         delete state.pending;
         persist();
@@ -1084,8 +1096,10 @@ async function handle(msg, session, desk = false, deskAccount) {
       if (!desk && savedArticle) state.article = savedArticle;
       p.receipt = show("saved", {
         article: savedArticle,
-        label: p.preview.label,
-        destination: p.preview.destination,
+        action: p.preview.action,
+        label: actionLabel(p.preview),
+        defaultDestination: p.preview.defaultDestination,
+        destination: destinationLabel(p.preview),
         organizationSlug: p.input.organizationSlug,
         resourceId: result.resource?.id || p.input.materialId,
       });
@@ -1099,9 +1113,15 @@ async function handle(msg, session, desk = false, deskAccount) {
   }
 }
 
+const localeChannel = typeof BroadcastChannel !== "undefined"
+  ? new BroadcastChannel("musecanto.locale")
+  : null;
+let receivedContext = false;
 const localeReady = cindy
   .request({ kind: "app-context" })
-  .then((result) => setLocale(result.context?.uiLocale ?? result.context?.locale))
+  .then((result) => {
+    if (!receivedContext) setHostLocale(result.context);
+  })
   .catch(() => {});
 
 // A mainView has no task context. Never accept a session, callId or arbitrary
@@ -1212,7 +1232,10 @@ cindy.onHostMessage(async (msg) => {
     return;
   }
   if (msg.type === "host-context-changed") {
-    setLocale(msg.context?.uiLocale ?? msg.context?.locale);
+    receivedContext = true;
+    setHostLocale(msg.context);
+    // Pages read their own context. Never broadcast host or account details.
+    localeChannel?.postMessage({ type: "locale-changed" });
     return;
   }
   await localeReady;

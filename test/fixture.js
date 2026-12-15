@@ -11,6 +11,7 @@ export function fixture(consumers = []) {
   const requests = [];
   const writes = [];
   const controls = [];
+  const localeEvents = [];
   const channels = new Map();
   const callbacks = new Map();
   class Channel {
@@ -21,6 +22,7 @@ export function fixture(consumers = []) {
       channels.set(this.name, fn);
     }
     postMessage(data) {
+      if (this.name === "musecanto.locale") localeEvents.push(structuredClone(data));
       if (data.type === "result") {
         callbacks.get(data.id)(structuredClone(data));
         callbacks.delete(data.id);
@@ -211,6 +213,8 @@ export function fixture(consumers = []) {
     requests,
     writes,
     controls,
+    localeEvents,
+    updateContext: (context) => receive({ type: "host-context-changed", ok: true, context }),
     updateConsumers(next) {
       consumers = next;
       return receive({ type: "ui-consumers", consumers });

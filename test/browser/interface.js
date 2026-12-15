@@ -17,6 +17,108 @@ async function fits(page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
 
+async function switchLanguage(page, uiLocale) {
+  await page.route("**/app-context", (route) => route.fulfill({ json: { context: { uiLocale } } }),
+    { times: 1 });
+  await page.evaluate(() => {
+    const channel = new BroadcastChannel("musecanto.locale");
+    channel.postMessage({ type: "locale-changed" });
+    channel.close();
+  });
+  await page.waitForFunction((lang) => document.documentElement.lang === lang,
+    uiLocale === "zh-CN" ? "zh-CN" : "en");
+}
+
+test("live language changes preserve draft text, focus and the pending preview at 320px", async (t) => {
+  const page = await openPlugin(browser, { surface: "desk", width: 320, theme: "dark" });
+  t.after(() => page.close());
+  await page.getByRole("button", { name: "New draft" }).click();
+  await page.getByText("0 characters", { exact: true }).waitFor();
+  await page.getByLabel("Article title").fill("Save reference");
+  await page.getByLabel("Article body").fill("雨");
+  await page.getByText("1 character", { exact: true }).waitFor();
+  await switchLanguage(page, "zh-CN");
+  await page.getByText("1 字符", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("正文").inputValue(), "雨");
+  assert.ok(await page.getByLabel("正文").evaluate((el) => el === document.activeElement));
+  await page.getByLabel("正文").fill("雨".repeat(1000));
+  await switchLanguage(page, "fr");
+  await page.getByText("1,000 characters", { exact: true }).waitFor();
+  await fits(page);
+  await page.getByRole("button", { name: "Preview before saving" }).click();
+  await page.getByRole("button", { name: "Create article" }).waitFor();
+  await switchLanguage(page, "zh-CN");
+  await page.getByRole("button", { name: "创建稿件" }).waitFor();
+  assert.equal(await page.locator(".review h2").textContent(), "Save reference");
+  assert.equal(await page.locator(".preview").textContent(), "雨".repeat(1000));
+  assert.deepEqual(await page.evaluate(() => window.demo.calls.map((c) => c.name)), [
+    "article_picker", "propose_article",
+  ]);
+});
+
+test("live language changes retain expanded settings and the original account name", async (t) => {
+  const page = await openPlugin(browser, { surface: "settings", width: 320, locale: "zh-CN" });
+  t.after(() => page.close());
+  await page.getByText("添加其他账号").click();
+  await page.getByRole("button", { name: "只读连接" }).waitFor();
+  await switchLanguage(page, "en");
+  await page.getByText("Connect with writing access").waitFor();
+  await page.getByText("Account and workspace").waitFor();
+  assert.equal(await page.locator(".account-info strong").textContent(), "林舟");
+  await fits(page);
+});
+
+test("live language changes preserve unsubmitted desk and picker searches", async (t) => {
+  for (const surface of ["desk", "picker"]) {
+    const page = await openPlugin(browser, { surface, width: 320 });
+    t.after(() => page.close());
+    const input = page.locator("#article-search");
+    await input.fill("Unsubmitted 搜索");
+    if (surface === "desk") await switchLanguage(page, "zh-CN");
+    else await page.evaluate(() => {
+      window.demo.locale = "zh-CN";
+      window.app.onhostcontextchanged();
+    });
+    await page.getByPlaceholder(/搜索/).waitFor();
+    assert.equal(await input.inputValue(), "Unsubmitted 搜索");
+    assert.equal(await page.evaluate(() => window.demo.calls.length), 1);
+    await fits(page);
+  }
+});
+
+test("live language changes keep the open book, reading position and search matches", async (t) => {
+  const page = await openPlugin(browser, {
+    surface: "desk", width: 1100, theme: "dark", epub: epubFixture().toString("base64"),
+  });
+  t.after(() => page.close());
+  await page.evaluate(() => {
+    window.demo.material = { id: "epub", title: "Bookshelf", renditionId: "r1",
+      files: [{ format: "epub" }], reading: { revision: 1, noteCount: 1 } };
+  });
+  await page.getByRole("tab", { name: "Bookshelf" }).click();
+  await page.getByText("1 note", { exact: true }).waitFor();
+  await page.locator(".epub-card").click();
+  await page.locator(".typeset a").click();
+  await page.locator(".typeset h1").waitFor();
+  const downloads = () => page.evaluate(() => window.demo.calls.filter((c) => c.name === "read_epub").length);
+  const initialChunks = await downloads();
+  const area = page.locator(".folio-page");
+  await area.evaluate((el) => (el.scrollTop = 960));
+  await page.waitForFunction(() => document.querySelector("footer progress").value > 5);
+  await switchLanguage(page, "zh-CN");
+  await page.getByLabel("添加书签").waitFor();
+  assert.equal(await page.locator(".typeset h1").textContent(), "The lake");
+  assert.ok(Math.abs((await area.evaluate((el) => el.scrollTop)) - 960) < 3);
+  await switchLanguage(page, "en");
+  await page.getByRole("button", { name: "Search book text" }).click();
+  await page.getByRole("searchbox").fill("Next chapter");
+  await page.getByText("1 match", { exact: true }).waitFor();
+  await switchLanguage(page, "zh-CN");
+  await page.getByText("找到 1 处匹配").waitFor();
+  assert.equal(await page.getByRole("searchbox").inputValue(), "Next chapter");
+  assert.equal(await downloads(), initialChunks);
+});
+
 function epubFixture() {
   const text = "<p>Along the river the pine trees shook.</p>".repeat(90);
   const files = {

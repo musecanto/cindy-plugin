@@ -3,6 +3,24 @@ import { describe, it } from "node:test";
 import { fixture } from "./fixture.js";
 
 const draft = { organizationSlug: "team", name: "Draft", markdown: "New body" };
+it("localizes a pending preview and its replayed receipt without altering the draft or repeating a save", async () => {
+  const f = fixture();
+  const { proposalId } = (await f.call("propose_article", draft)).structuredContent;
+  await f.updateContext({ uiLocale: "zh-CN" });
+  const { pending } = (await f.call("task_overview")).structuredContent;
+  assert.partialDeepStrictEqual(pending, {
+    proposalId, label: "创建并绑定新稿", destination: "内容收件箱", title: draft.name, text: draft.markdown,
+  });
+  assert.equal(f.writes.length, 0);
+  const save = async () => (await f.call("confirm_save", { proposalId })).structuredContent;
+  assert.equal((await save()).label, "创建并绑定新稿");
+  await f.updateContext({ uiLocale: "en" });
+  assert.partialDeepStrictEqual(await save(), {
+    label: "Create and use article", destination: "Content inbox",
+  });
+  assert.equal(f.writes.length, 1);
+});
+
 describe("Desk navigation", () => {
   const resume = { resume: true, allowCache: true };
   const refresh = { resume: true, background: true, userId: "author" };

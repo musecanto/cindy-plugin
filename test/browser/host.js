@@ -350,6 +350,7 @@ class App {
           structuredContent: {
             kind: "proposal",
             proposalId: "draft-review",
+            action: "create",
             label: "Create article",
             organizationSlug: args.organizationSlug,
             title: args.name,

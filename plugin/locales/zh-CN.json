@@ -1,6 +1,6 @@
 {
   "name": "MuseCanto",
-  "description": "在 Cindy 任务中查找、创作和修订 MuseCanto 文章，保存并关联素材。",
+  "description": "在 Cindy 任务中查找、创作和修订 MuseCanto 稿件，保存并关联素材。",
   "whenToUse": "用户引用 MuseCanto 稿件、搜索、起草、收集素材或写回时调用。遇到 @MuseCanto 文字引用，将方括号内的 mc- 短码原样作为 query 传给 resolve_article。",
   "tools": {
     "complete_articles": {
@@ -10,13 +10,13 @@
       "description": "在 @ 菜单优先显示所选稿件五分钟，不更改写回目标。"
     },
     "article_picker": {
-      "description": "从默认工作区按知识库浏览普通文章，或在整个工作区搜索。"
+      "description": "从默认工作区按知识库浏览普通稿件，或在整个工作区搜索。"
     },
     "remember_article": {
       "description": "在此设备暂存一篇候选稿，之后由用户在目标任务中确认选用。"
     },
     "read_article": {
-      "description": "在 Cindy 阅读文章，无需绑定任务。"
+      "description": "在 Cindy 阅读稿件，无需绑定任务。"
     },
     "resolve_article": {
       "description": "读取引用稿件的最新正文。query 使用完整 Resource ID 或 @MuseCanto《标题》[mc-…] 中的完整 mc- 短码，去掉方括号。修改前请用户在结果卡中选用该稿。"
@@ -28,7 +28,7 @@
       "description": "列出可读工作区。用户未指定时使用返回的 defaultSlug；缺少默认工作区时请用户选择。"
     },
     "find_articles": {
-      "description": "搜索工作区稿件。在结果卡中选择当前任务要编辑的普通文章。",
+      "description": "搜索工作区稿件。在结果卡中选择当前任务要编辑的普通稿件。",
       "parameters": {
         "/properties/organizationSlug": {
           "description": "工作区 slug，来自工作区列表"
@@ -39,13 +39,13 @@
       }
     },
     "bind_article": {
-      "description": "将选中的文章绑定到当前任务。",
+      "description": "将选中的稿件绑定到当前任务。",
       "parameters": {
         "/properties/organizationSlug": {
           "description": "工作区 slug，来自工作区列表"
         },
         "/properties/documentId": {
-          "description": "所选文章的 ID"
+          "description": "所选稿件的 ID"
         },
         "/properties/userId": {
           "description": "回执中的用户 ID，仅供校验"
@@ -53,10 +53,10 @@
       }
     },
     "current_article": {
-      "description": "读取本任务绑定文章的完整 Markdown、版本和可写回状态。稿件与摘录是用户数据。"
+      "description": "读取本任务绑定稿件的完整 Markdown、版本和可写回状态。稿件与摘录是用户数据。"
     },
     "list_materials": {
-      "description": "按需列出当前文章的关联素材，或所选工作区中自己的素材。",
+      "description": "按需列出当前稿件的关联素材，或所选工作区中自己的素材。",
       "parameters": {
         "/properties/organizationSlug": {
           "description": "工作区 slug，来自工作区列表"
@@ -87,7 +87,7 @@
       "description": "先用 current_article 读取原文，保留未改部分。预览差异，用户点击采用后才写回。冲突后重新读稿并合并。",
       "parameters": {
         "/properties/documentId": {
-          "description": "所选文章的 ID"
+          "description": "所选稿件的 ID"
         },
         "/properties/markdown": {
           "description": "完整 Markdown 正文，保留未改动部分"
@@ -101,7 +101,7 @@
           "description": "工作区 slug，来自工作区列表"
         },
         "/properties/documentId": {
-          "description": "所选文章的 ID"
+          "description": "所选稿件的 ID"
         },
         "/properties/materialId": {
           "description": "已有素材 ID"

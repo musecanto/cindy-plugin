@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "./components/button";
-import { t, locale, setLocale } from "../../i18n/runtime.js";
+import { t, locale, setHostLocale, actionLabel, destinationLabel } from "../../i18n/runtime.js";
 import {
   useRequest,
   Notice,
@@ -315,7 +315,7 @@ function Card() {
       const host = context.cindy;
       setNewChat(!host?.source?.sessionId);
       setCanInsert(!!host?.source?.sessionId && !!host.capabilities?.includes("draft"));
-      setLocale(context.locale);
+      setHostLocale(context);
       setLanguage(locale);
       document.documentElement.lang = locale;
       const limit = context.containerDimensions?.maxHeight;
@@ -501,8 +501,8 @@ function Card() {
       {kind === "bound" && <Receipt>{t("Selected for this task")}</Receipt>}
       {kind === "saved" && (
         <Receipt>
-          {t("Completed · {operation}", { operation: data.label })} ·{" "}
-          {data.destination || data.organizationSlug}
+          {t("Completed · {operation}", { operation: actionLabel(data) })} ·{" "}
+          {destinationLabel(data) || data.organizationSlug}
         </Receipt>
       )}
       {current && kind !== "reader" && (
