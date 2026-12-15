@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.6
+
+- Display MuseCanto-hosted images in the desk, picker and task view while preserving the original Markdown. Unavailable images and images from other sites retain their text descriptions.
+
 ## 0.10.5
 
 - Connect or reconnect from the MuseCanto writing desk, then continue when browser authorization succeeds. The connection screen explains what read-only and writing access allow before you choose.

@@ -47,7 +47,7 @@ Search **Reading notes** across books and return to the highlighted passage. Whe
 
 ## Account access and data
 
-Cindy stores the OAuth credentials. The plugin sends authorized requests to the MuseCanto service at `mcp.musecanto.com` and respects the connected account’s workspace permissions. Drafts in progress, reading preferences, article selections, and pending previews stay on this device. After you confirm a save, the result is stored in your MuseCanto workspace. You can disconnect the account in the plugin settings or revoke Cindy’s access in MuseCanto’s AI connection settings.
+Cindy stores the OAuth credentials. The plugin sends authorized requests to the MuseCanto service at `mcp.musecanto.com` and respects the connected account’s workspace permissions. Article previews load images from MuseCanto’s asset service without sending your OAuth token. Images from other sites appear as text. Drafts in progress, reading preferences, article selections, and pending previews stay on this device. After you confirm a save, the result is stored in your MuseCanto workspace. You can disconnect the account in the plugin settings or revoke Cindy’s access in MuseCanto’s AI connection settings.
 
 When reporting a plugin issue, include your Cindy version, plugin version, and whether you installed from the Community marketplace or imported a package. [GitHub Issues](https://github.com/musecanto/cindy-plugin/issues)
 

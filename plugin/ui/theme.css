@@ -1163,6 +1163,12 @@ main:has(> .reader, > .picker-controls) {
   font-size: 16px;
   line-height: 1.95;
 }
+.prose img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  vertical-align: middle;
+}
 .prose p,
 .prose ul,
 .prose ol,

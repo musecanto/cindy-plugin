@@ -50,10 +50,38 @@ export function External({ article, open }) {
   );
 }
 
-// Manuscripts are untrusted data. Render links as text and never fetch remote images.
+// Resolve only at render time. Manuscripts can contain arbitrary third-party URLs.
+function articleImageUrl(src) {
+  if (!src) return;
+  try {
+    const url = new URL(src, __ARTICLE_ASSET_ORIGIN__);
+    if (url.origin === __ARTICLE_ASSET_ORIGIN__ && url.protocol === "https:" && !url.username && !url.password)
+      return url.href;
+  } catch {
+    // Invalid URLs use the same text fallback as blocked or unavailable images.
+  }
+}
+
+function ArticleImage({ src, alt, title }) {
+  const [failed, setFailed] = useState(null);
+  const url = articleImageUrl(src);
+  if (!url || failed === url) return <em>{alt || t("Image")}</em>;
+  return (
+    <img
+      src={url}
+      alt={alt || ""}
+      title={title}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(url)}
+    />
+  );
+}
+
 const components = {
   a: ({ children }) => <span className="link-text">{children}</span>,
-  img: ({ alt }) => <em>{alt || t("Image")}</em>,
+  img: ArticleImage,
   input: ({ checked }) => <span>{checked ? "☑ " : "☐ "}</span>,
 };
 export function Manuscript({ text, raw, title }) {

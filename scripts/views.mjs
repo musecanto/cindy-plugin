@@ -3,6 +3,12 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 
 const read = (path) => readFileSync(path, "utf8");
+const manifest = JSON.parse(read("plugin/ghost.json"));
+// Keep the desk and the sandboxed article view on the same trusted image origin.
+const article = manifest.mcpApps.ui.resources.find((view) => view.uri === "ui://musecanto/article");
+const [assetOrigin] = article.csp.resourceDomains;
+if (article.csp.resourceDomains.length !== 1 || !manifest.network.hosts.some((host) => assetOrigin === "https://" + host))
+  throw new Error("The article view needs one HTTPS asset origin listed in network.hosts.");
 const stage = "dist/plugin/";
 mkdirSync(stage + "ui");
 const css = execFileSync(
@@ -25,7 +31,10 @@ for (const name of ["desk", "settings", "card"]) {
     format: card ? "esm" : "iife",
     external: ["@modelcontextprotocol/ext-apps"],
     legalComments: "inline",
-    define: { __VERSION__: JSON.stringify(JSON.parse(read("plugin/ghost.json")).version) },
+    define: {
+      __VERSION__: JSON.stringify(manifest.version),
+      __ARTICLE_ASSET_ORIGIN__: JSON.stringify(assetOrigin),
+    },
     plugins: [
       {
         name: "locale",

@@ -1277,6 +1277,52 @@ test("a reference card requires a separate click to change the editing target", 
   });
 });
 
+test("article readers resolve MuseCanto images without rewriting Markdown or fetching other hosts", async (t) => {
+  const origin = "https://assets.musecanto.com";
+  const path = "/author/sv-books/2026_05_12_editorimg_example.png";
+  const markdown = [
+    '![Cover](' + path + ' "Spring")',
+    "Inline ![Map](" + origin + "/org/books/map.png?v=2) here.",
+    "![Missing](books/missing.png)",
+    "![External](https://assets.musecanto.com.example.org/x.png)",
+    "![Other](//example.org/x.png)",
+    "![Unsafe](javascript:alert(1))",
+  ].join("\n\n");
+  for (const [surface, trigger, theme, locale] of [
+    ["desk", ".story h2 button", "light", "en"],
+    ["picker", ".read-row", "dark", "zh-CN"],
+    ["article", "#read-article", "dark", "en"],
+  ]) {
+    const page = await openPlugin(browser, { surface, theme, locale, width: 320 });
+    t.after(() => page.close());
+    const requests = [];
+    await page.route("**/*", async (route) => {
+      const request = route.request();
+      if (request.resourceType() !== "image" || request.url() === "https://plugin.test/icon.png")
+        return route.fallback();
+      requests.push(request.url());
+      if (request.url().endsWith("missing.png")) return route.fulfill({ status: 404 });
+      return route.fulfill({ path: "plugin/icon.png", contentType: "image/png" });
+    });
+    await page.evaluate((text) => { window.demo.markdown = text; }, markdown);
+    await page.locator(trigger).click();
+    await page.locator(".prose em").filter({ hasText: "Missing" }).waitFor();
+    const images = page.locator(".prose img");
+    await images.evaluateAll((nodes) => Promise.all(nodes.map((img) => img.decode())));
+    assert.equal(await images.count(), 2);
+    assert.equal(await images.first().getAttribute("title"), "Spring");
+    assert.deepEqual(requests.sort(), [
+      origin + path,
+      origin + "/books/missing.png",
+      origin + "/org/books/map.png?v=2",
+    ]);
+    assert.deepEqual(await page.locator(".prose em").allTextContents(), ["Missing", "External", "Other", "Unsafe"]);
+    await fits(page);
+    await page.getByRole("button", { name: locale === "en" ? "Markdown source" : "Markdown 原文" }).click();
+    assert.equal(await page.locator(".manuscript").textContent(), markdown);
+  }
+});
+
 test("article wallpaper extends through the toolbar, formatted text and Markdown source", async (t) => {
   const title = "Along the river";
   const markdown = "# " + title + "\n\n## Morning\n\nA first line.\n\n# A different title\n\n" +

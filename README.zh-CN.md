@@ -49,7 +49,7 @@ MuseCanto for Cindy 是面向 Cindy 桌面版的**社区插件**。它把你在 
 
 ## 账号权限与数据
 
-OAuth 凭证由 Cindy 保管。插件通过 `mcp.musecanto.com` 访问已连接账号有权读取的工作区和内容。未完成的草稿、阅读偏好、选稿记录和待确认的预览保存在本机，确认保存的结果会写入 MuseCanto 工作区。你可以在插件设置中断开连接，也可以到 MuseCanto 的 AI 连接设置撤销授权。
+OAuth 凭证由 Cindy 保管。插件通过 `mcp.musecanto.com` 访问已连接账号有权读取的工作区和内容。预览稿件时，插件从 MuseCanto 资源服务加载图片，图片请求不携带 OAuth 令牌。其他网站的图片仅显示说明文字。未完成的草稿、阅读偏好、选稿记录和待确认的预览保存在本机，确认保存的结果会写入 MuseCanto 工作区。你可以在插件设置中断开连接，也可以到 MuseCanto 的 AI 连接设置撤销授权。
 
 反馈插件问题时，请附上 Cindy 版本、插件版本，以及安装来源（社区市场或手动导入）。[GitHub Issues](https://github.com/musecanto/cindy-plugin/issues)
 
