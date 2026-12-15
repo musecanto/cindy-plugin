@@ -14,20 +14,10 @@ import {
 import { Button } from "./components/button";
 import { Notice, Choice, IconButton, Receipt, useRequest } from "./common";
 import { askRuntime, watchHostLocale } from "./bridge";
+import { changeAccount as change, connectAccount, setDefaultAccount as setDefault } from "./account";
+import { MuseCantoWebsiteLink } from "./account-gate";
 import { t } from "../../i18n/runtime.js";
 
-async function change(path, method, body) {
-  const response = await fetch("/oauth/account/" + path, {
-    method,
-    ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-  });
-  if (response.status === 204) return;
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || result.ok === false)
-    throw new Error(result.detail || result.error || t("The account operation failed. Try again."));
-  return result;
-}
-const setDefault = (accountId) => change("default", "POST", { accountId });
 function Settings() {
   const op = useRequest();
   const [accounts, setAccounts] = useState();
@@ -63,12 +53,7 @@ function Settings() {
   }
   useEffect(() => refresh(), []);
   function connect(write) {
-    refresh(async () => {
-      const scopes = ["offline_access", "mcp:read"];
-      if (write) scopes.push("mcp:write");
-      const result = await change("connect", "POST", { scopes });
-      if (result?.account?.id && !result.account.isDefault) await setDefault(result.account.id);
-    });
+    refresh(() => connectAccount(write));
   }
   const orgs = profile?.organizations || [];
   const automatic = orgs.find((o) => o.isPersonal) || (orgs.length === 1 ? orgs[0] : null);
@@ -234,6 +219,7 @@ function Settings() {
           </>
         )}
       </div>
+      <MuseCantoWebsiteLink />
     </main>
   );
 }

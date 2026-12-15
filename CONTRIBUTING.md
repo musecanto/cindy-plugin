@@ -1,6 +1,6 @@
 # Contributing
 
-Report reproducible problems in [GitHub Issues](https://github.com/musecanto/cindy-plugin/issues). Include your Cindy version, plugin version, operating system, steps, and expected behavior. Remove access tokens and private article content from reports.
+Report reproducible plugin problems with your Cindy and plugin versions, operating system, installation source, steps, and expected behavior. Remove access tokens and private article content from reports. [GitHub Issues](https://github.com/musecanto/cindy-plugin/issues)
 
 Use English for commit messages, pull requests, and the primary documentation. Link the relevant issue, explain any changes to permissions, and describe the checks you ran. Follow Conventional Commits, for example `fix(picker): retain the selected workspace`.
 
@@ -32,4 +32,7 @@ Write complete English messages in `t("…")` and add the corresponding translat
 
 ## Release a version
 
-Update `plugin/ghost.json` and the client version strings, document the changes in `CHANGELOG.md`, then run the local checks and validate `dist/plugin/` with Cindy Forge. Push a matching `vMAJOR.MINOR.PATCH` tag from the reviewed commit. CI checks the tag against the manifest, runs the tests, and publishes a GitHub Release with the versioned package, a stable `musecanto.cindy` download, and SHA-256 checksums.
+Update `plugin/ghost.json` and the client version strings, document the changes in `CHANGELOG.md`, then run the local checks and validate `dist/plugin/` with Cindy Forge.
+
+- **GitHub Releases.** Push a matching `vMAJOR.MINOR.PATCH` tag from the reviewed commit. CI checks the tag against the manifest, runs the tests, and publishes a GitHub Release with the versioned package, a stable `musecanto.cindy` download, and SHA-256 checksums.
+- **Cindy Community marketplace.** Install and test the candidate as a local development instance. In Cindy’s plugin publishing view, submit it as an update to the existing MuseCanto listing. Use the package release notes and add localized market notes as needed. The new version appears in the Community marketplace after review and approval.

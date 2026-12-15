@@ -392,6 +392,100 @@ svg {
 .starting .notice {
   max-width: 520px;
 }
+.account-gate {
+  width: min(100%, 460px);
+  padding: clamp(22px, 5vw, 36px);
+  border: 1px solid var(--stroke);
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow: 0 12px 36px #0002;
+}
+.account-gate-mark {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin-bottom: 18px;
+  border: 1px solid color-mix(in srgb, var(--brand) 16%, var(--stroke));
+  border-radius: 17px;
+  background: var(--tint);
+  color: var(--brand);
+}
+.account-gate h1 {
+  margin: 0;
+  color: var(--fg);
+  font: 600 clamp(22px, 4vw, 30px)/1.25 var(--serif);
+}
+.account-gate > p {
+  margin: 8px 0 20px;
+  color: var(--body);
+}
+.account-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.musecanto-website {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin-top: 10px;
+  color: var(--brand);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.account-gate [data-slot="button"] {
+  max-width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding-block: 6px;
+  white-space: normal;
+  text-align: start;
+}
+.account-gate .account-gate-feedback {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 14px 0 0;
+  color: var(--body);
+  font-size: 13px;
+}
+.account-gate-feedback svg {
+  width: 16px;
+  flex-shrink: 0;
+}
+.account-gate .account-gate-feedback[role="alert"] {
+  color: var(--red);
+}
+.account-gate-frame .account-gate {
+  margin-inline: auto;
+  padding: 16px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.account-gate-frame[data-popover="true"] {
+  padding: 12px;
+  max-height: var(--available-height, 448px);
+  overflow: auto;
+}
+.account-gate-frame .account-gate-mark {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+}
+.account-gate-frame .account-gate-mark svg {
+  width: 18px;
+}
+.account-gate-frame .account-gate h1 {
+  font: 600 16px/1.4 var(--sans);
+}
+.account-gate-frame .account-gate > p {
+  margin-bottom: 12px;
+  font-size: 13px;
+}
 .desk-loader {
   display: grid;
   justify-items: center;

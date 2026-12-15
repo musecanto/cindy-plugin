@@ -30,19 +30,52 @@ import {
   noResults,
 } from "./common";
 import { Reader, Manuscript, External, Proposal, Materials } from "./reading";
+import { AccountGate } from "./account-gate";
 
 const app = new App({ name: "MuseCanto", version: __VERSION__ }, {}, { autoResize: true });
 const controller = new AbortController();
-async function call(name, args = {}) {
-  const result = await app.callServerTool(
-    { name, arguments: args },
-    { signal: controller.signal, timeout: 120000 },
-  );
-  if (result.isError || !result.structuredContent) {
-    const error = new Error(result.content?.[0]?.text || t("Operation failed"));
-    error.accessLost = result.structuredContent?.accessLost;
-    throw error;
+
+function viewError(text, details) {
+  let envelope = details;
+  const message = typeof text === "string" ? text.trim() : "";
+  const json = message.startsWith("{") || message.startsWith("[");
+  if (!envelope?.errorCode && json) {
+    try {
+      envelope = JSON.parse(message);
+    } catch {
+      // A truncated JSON reply is still not display copy.
+    }
   }
+  // Cindy can return Setup before dispatching the tool, including in a new chat.
+  let accountSetup = details?.accountSetup;
+  if (envelope?.errorCode === "SETUP_REQUIRED") {
+    const groups = Array.isArray(envelope.setup?.groups) ? envelope.setup.groups : [];
+    const expired = groups.some((group) => Array.isArray(group?.items) &&
+      group.items.some((item) => item?.ref === "secret:account" && item.state === "expired"));
+    accountSetup = expired ? "expired" : "missing";
+  }
+  return Object.assign(new Error((!json && message) || t("Operation failed")), {
+    accountSetup,
+    accessLost: details?.accessLost || !!accountSetup,
+  });
+}
+
+function resultError(result) {
+  return viewError(result.content?.[0]?.text, result.structuredContent);
+}
+
+async function call(name, args = {}) {
+  let result;
+  try {
+    result = await app.callServerTool(
+      { name, arguments: args },
+      { signal: controller.signal, timeout: 120000 },
+    );
+  } catch (error) {
+    throw viewError(error.message, error.data);
+  }
+  if (result.isError || !result.structuredContent || result.structuredContent.ok === false)
+    throw resultError(result);
   return result.structuredContent;
 }
 
@@ -254,16 +287,29 @@ function Card() {
     op.clear();
     window.scrollTo(0, 0);
   }
+  function openView() {
+    setData(null);
+    setGuide(null);
+    setAdded(new Set());
+    if (source === "article") display("task_overview");
+    else display("article_picker", { cache: "resume" });
+  }
   function display(name, args) {
+    setFailure(null);
     op.run(async () => {
       let next;
       try {
         next = await call(name, args);
       } catch (error) {
-        if (!error.accessLost || name !== "article_picker") throw error;
+        if (!error.accountSetup && (!error.accessLost || name !== "article_picker")) throw error;
         setData(null);
         setGuide(null);
-        setFailure({ message: error.message, retry: () => display(name, { cache: "resume" }) });
+        setAdded(new Set());
+        setFailure({
+          message: error.message,
+          accountSetup: error.accountSetup,
+          retry: () => display(name, { cache: "resume" }),
+        });
         return;
       }
       show(next);
@@ -301,9 +347,14 @@ function Card() {
       })
       .catch((error) => {
         if (!current || controller.signal.aborted) return;
-        if (error.accessLost) setData(null);
+        if (error.accessLost) {
+          setData(null);
+          setGuide(null);
+          setAdded(new Set());
+        }
         setFailure({
           message: error.message,
+          accountSetup: error.accountSetup,
           retry: () => display("article_picker", error.accessLost ? { cache: "resume" } : args),
         });
       });
@@ -328,9 +379,10 @@ function Card() {
     }
     app.onhostcontextchanged = theme;
     app.ontoolresult = (result) => {
-      if (result.isError)
-        setFailure({ message: result.content?.[0]?.text || t("Operation failed") });
-      else if (result.structuredContent) show(result.structuredContent);
+      if (result.isError || result.structuredContent?.ok === false) {
+        const error = resultError(result);
+        setFailure({ message: error.message, accountSetup: error.accountSetup });
+      } else if (result.structuredContent) show(result.structuredContent);
     };
     app.onteardown = async () => {
       controller.abort();
@@ -411,6 +463,14 @@ function Card() {
     kind = data?.kind;
   // Wait for Cindy to identify the surface before the first auto-resize measurement.
   if (source === undefined && !data && !failure) return null;
+  const accountSetup = (op.error || failure)?.accountSetup;
+  if (accountSetup) {
+    return (
+      <main className="compact account-gate-frame" data-popover={quick}>
+        <AccountGate state={accountSetup} check={openView} busy={op.busy} />
+      </main>
+    );
+  }
   return (
     <main className={"compact " + (quick ? "quick" : "task")} aria-busy={op.busy}>
       {kind !== "reader" && (data || failure || op.error) && (

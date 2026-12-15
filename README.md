@@ -1,16 +1,22 @@
 # MuseCanto for Cindy
 
-[简体中文](README.zh-CN.md) · [Download the latest plugin](https://github.com/musecanto/cindy-plugin/releases/latest/download/musecanto.cindy)
+[MuseCanto website](https://musecanto.com/) · [简体中文](README.zh-CN.md) · [Download .cindy](https://github.com/musecanto/cindy-plugin/releases/latest/download/musecanto.cindy)
 
-MuseCanto follows Cindy’s interface language. It uses Simplified Chinese when selected and English by default for all other languages. You can switch languages while writing or reading. Your articles, books and notes stay in their original language.
+MuseCanto for Cindy is a **community plugin for Cindy Desktop**. It brings the articles, references, and bookshelf from your MuseCanto web workspace into Cindy. Browse from the sidebar, insert an article into a chat, or review a revision before saving it back to MuseCanto.
 
-Find a MuseCanto article, collect references, and review edits in Cindy Desktop. You can choose an article before sending your first message. Each task keeps its own article and pending preview.
+You’ll need **Cindy Desktop 0.1.174 or later** and an **account at musecanto.com**. Use the MuseCanto website to manage your workspace, import ebooks, and publish or schedule content.
 
-## Install
+## Install and connect
 
-1. Download the `musecanto.cindy` asset from the [latest release](https://github.com/musecanto/cindy-plugin/releases/latest).
-2. In Cindy Desktop **0.1.174 or later**, open the plugin manager, choose **Add plugin**, and import the local package. To update an existing installation, select the same local instance.
-3. Open **Account and workspace**, choose read-only or writing access, and authorize MuseCanto in your browser. Select a default workspace if you belong to several.
+1. Open **Plugins** in Cindy Desktop, search the **Community** marketplace for **MuseCanto**, and select **Install**.
+2. Open **MuseCanto** in the left sidebar. Choose **Connect read-only** to browse and read, or **Connect with writing access** to also save drafts, apply reviewed edits, and sync reading notes and progress. Sign in to MuseCanto and approve the connection in your browser.
+3. Return to Cindy. The desk opens after authorization. If you started from the article picker, reopen it and select **Check connection** if prompted. You can choose your default workspace under **Account and workspace** in the plugin settings.
+
+If your installed version asks you to connect in the plugin settings, open **MuseCanto** in **Plugins** and authorize under **Account and workspace**.
+
+For manual installation, download `musecanto.cindy` from GitHub Releases and import it under **Plugins → Add plugin**. To update a manual installation, select the same local instance. [GitHub Releases](https://github.com/musecanto/cindy-plugin/releases/latest)
+
+The interface follows Cindy’s language. It uses Simplified Chinese when selected and falls back to English. Your articles, books, and notes stay in their original language.
 
 ## Use the plugin
 
@@ -27,19 +33,23 @@ Find a MuseCanto article, collect references, and review edits in Cindy Desktop.
 - **Edit a draft.** Ask Cindy to shorten a paragraph or revise a section. Inspect the diff and choose **Apply changes**. If the original changed in MuseCanto, read the latest revision before submitting again. For formatting that Markdown cannot preserve, save a new draft.
 - **Save a reference.** Give Cindy an excerpt or link, check the destination in the preview, and confirm. After an interrupted save, retry from the same preview to recover its result.
 
-Cindy holds the OAuth credentials. The plugin sends authorized requests to the MuseCanto MCP service. Account preferences, article selections, and pending previews are stored on the device. Disconnect an account in plugin settings or revoke the grant in MuseCanto’s AI connection settings.
-
 ## Bookshelf
 
 The resident plugin keeps the most recent complete download in memory for up to five minutes. Reopening the same edition checks your connected account, restores the local chapter and syncs reading data in the background. Changing accounts, retrying a failed open or receiving a different file version requires another download.
 
-Open **Bookshelf** and choose **Import on the web**. The web app accepts DRM-free, reflowable EPUB 2/3, MOBI and AZW3 up to 50 MiB each. Return to the same workspace to open a book. The plugin uses the shared reading copy and ignores scripts and external resources. Version 0.10.0 requires the new bookshelf endpoints.
+Open **Bookshelf** and choose **Import on the web**. MuseCanto accepts DRM-free, reflowable EPUB 2/3, MOBI and AZW3 up to 50 MiB each. Return to the same workspace in Cindy to open the book. The plugin uses the shared reading copy and ignores scripts and external resources.
 
 Select text to highlight a passage, write a note, or review an excerpt for the workspace. Open **Reading notes** to search, edit or remove annotations. Click one to jump to the passage. The card shows your chapter, reading progress and note count. With write access, saved annotations, progress and bookmarks sync per account, workspace and book. Open the same book on the web to continue. The reader refreshes when focused. Click the cloud to retry. Copy a passage with its source and comment for writing. Preferences, unfinished notes and changes in read-only mode stay on this device.
 
 Use the sidebar to search chapters, bookmarks or the full text separately. Open **Reading preferences** to adjust the theme, typeface, font size, column width and line height. The header can show both the book and chapter, just the chapter, or neither. Select a visible header to see the full title and chapter.
 
 Search **Reading notes** across books and return to the highlighted passage. When reviewing an excerpt you can also choose an article from the current list. Confirm to save a snapshot with a link back to the book.
+
+## Account access and data
+
+Cindy stores the OAuth credentials. The plugin sends authorized requests to the MuseCanto service at `mcp.musecanto.com` and respects the connected account’s workspace permissions. Drafts in progress, reading preferences, article selections, and pending previews stay on this device. After you confirm a save, the result is stored in your MuseCanto workspace. You can disconnect the account in the plugin settings or revoke Cindy’s access in MuseCanto’s AI connection settings.
+
+When reporting a plugin issue, include your Cindy version, plugin version, and whether you installed from the Community marketplace or imported a package. [GitHub Issues](https://github.com/musecanto/cindy-plugin/issues)
 
 ## Development
 

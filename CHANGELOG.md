@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.5
+
+- Connect or reconnect from the MuseCanto writing desk, then continue when browser authorization succeeds.
+- Show account connection guidance in the article picker and task view when Cindy requires setup.
+- Link to the MuseCanto website from the connection screen and account settings. Explain the account requirement and Cindy Community installation in both plugin guides.
+
 ## 0.10.4
 
 - Let the Cindy wallpaper show through article previews and the picker. The text scrolls below the toolbar so both share the book reader’s System background throughout the article.

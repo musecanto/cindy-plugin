@@ -130,6 +130,6 @@
       "description": "Show the article and pending operation for this task."
     }
   },
-  "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
+  "description": "Connect your musecanto.com account to browse articles, references, and ebooks in Cindy Desktop. Draft and revise in chat, then review changes before saving them to your MuseCanto workspace.",
   "whenToUse": "Use for MuseCanto articles, drafting, references and reviewed edits. For @MuseCanto text references, pass the bracketed mc- code to resolve_article as query."
 }

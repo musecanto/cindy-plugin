@@ -29,7 +29,11 @@ export function useRequest() {
     try {
       await action();
     } catch (e) {
-      setError({ message: e.message || t("Operation failed"), retry: () => run(action) });
+      setError({
+        message: e.message || t("Operation failed"),
+        accountSetup: e.accountSetup,
+        retry: () => run(action),
+      });
     } finally {
       active.current = false;
       setBusy(false);

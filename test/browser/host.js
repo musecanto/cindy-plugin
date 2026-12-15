@@ -27,6 +27,7 @@ export async function openPlugin(
     pending,
     epub,
     runtime,
+    setup,
   },
 ) {
   const page = await browser.newPage({
@@ -80,7 +81,7 @@ export async function openPlugin(
           });
       };
     },
-    { locale, theme, surface, organizations, books, article, stories, maxHeight, pending, epub },
+    { locale, theme, surface, organizations, books, article, stories, maxHeight, pending, epub, setup },
   );
   if (runtime && (surface === "picker" || surface === "start-picker")) {
     await page.exposeFunction("residentPicker", (name, args) =>
@@ -179,6 +180,19 @@ class App {
   async callServerTool({ name, arguments: args }) {
     const d = window.demo;
     d.calls.push({ name, args });
+    if (d.setup && (name === "article_picker" || name === "task_overview")) {
+      return { isError: true, content: [{ type: "text", text: JSON.stringify({
+        ok: false,
+        errorCode: "SETUP_REQUIRED",
+        message: "该插件尚未完成设置，请在 Cindy Desktop 中完成配置后重试。",
+        setup: { state: "required", revision: 1, groups: [{
+          id: "manifest:1", mode: "any_of", items: [{
+            ref: "secret:account", kind: "oauth", label: "MuseCanto", state: d.setup,
+            actions: [{ id: "oauth_connect:secret:account", kind: "oauth_connect" }],
+          }],
+        }] },
+      }) }] };
+    }
     if (window.residentPicker && name !== "cindy.ui.draft") return window.residentPicker(name, args);
     if (d.pending)
       await new Promise((resolve) => {

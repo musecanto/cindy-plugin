@@ -74,9 +74,9 @@ function clearDesk() {
   expiryTimer = undefined;
 }
 
-function accessError(message) {
+function accessError(message, accountSetup) {
   clearResults();
-  return Object.assign(new Error(message), { resetDesk: true });
+  return Object.assign(new Error(message), { resetDesk: true, accountSetup });
 }
 
 function required(value, name, max = 200) {
@@ -120,8 +120,10 @@ async function activeAccount(expectedAccountId) {
     .some((entry) => entry && entry.accountId !== account?.id)) clearResults();
   if (expectedAccountId && expectedAccountId !== account?.id)
     throw accessError(t("The default account has changed. Refresh the account details."));
+  if (account?.status === "expired")
+    throw accessError(t("Your authorization has expired. Reconnect to MuseCanto."), "expired");
   if (account?.status !== "connected")
-    throw accessError(t("Connect your MuseCanto account in the plugin settings first."));
+    throw accessError(t("Connect your MuseCanto account in the plugin settings first."), "missing");
   return account.id;
 }
 
@@ -146,7 +148,7 @@ async function connect(callId, accountId) {
       }),
     });
     if (response.status === 401)
-      throw accessError(t("Your authorization has expired. Reconnect to MuseCanto."));
+      throw accessError(t("Your authorization has expired. Reconnect to MuseCanto."), "expired");
     if (response.status === 403)
       throw accessError(t("Access denied. Check your permissions and workspace membership."));
     if (!response.ok)
@@ -163,7 +165,7 @@ async function connect(callId, accountId) {
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.10.4" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.10.5" },
   });
   if (init.protocolVersion !== protocol)
     throw new Error(t("This MuseCanto MCP protocol version is unsupported."));
@@ -1205,6 +1207,7 @@ if (typeof BroadcastChannel !== "undefined") {
       desk.postMessage({
         id, type: "result", error: error.message || t("Operation failed"),
         resetDesk: error.resetDesk || (tool === "reading_state" && error.missing),
+        ...(error.accountSetup && { accountSetup: error.accountSetup }),
       });
     }
   });
@@ -1269,8 +1272,12 @@ cindy.onHostMessage(async (msg) => {
   } catch (error) {
     result = {
       isError: true,
-      ...(msg.tool === "article_picker" && (error.resetDesk || error.missing) &&
-        { structuredContent: { accessLost: true } }),
+      ...((error.accountSetup || (msg.tool === "article_picker" && (error.resetDesk || error.missing))) && {
+        structuredContent: {
+          accessLost: true,
+          ...(error.accountSetup && { accountSetup: error.accountSetup }),
+        },
+      }),
       content: [{ type: "text", text: error.message || t("The MuseCanto operation failed.") }],
     };
   }

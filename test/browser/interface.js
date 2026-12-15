@@ -59,11 +59,14 @@ test("live language changes preserve draft text, focus and the pending preview a
 test("live language changes retain expanded settings and the original account name", async (t) => {
   const page = await openPlugin(browser, { surface: "settings", width: 320, locale: "zh-CN" });
   t.after(() => page.close());
+  assert.equal(await page.getByRole("link", { name: "MuseCanto 官网" }).getAttribute("href"),
+    "https://musecanto.com/");
   await page.getByText("添加其他账号").click();
   await page.getByRole("button", { name: "只读连接" }).waitFor();
   await switchLanguage(page, "en");
   await page.getByText("Connect with writing access").waitFor();
   await page.getByText("Account and workspace").waitFor();
+  await page.getByRole("link", { name: "MuseCanto website" }).waitFor();
   assert.equal(await page.locator(".account-info strong").textContent(), "林舟");
   await fits(page);
 });
@@ -318,6 +321,72 @@ test("a rejected picker refresh removes the old rows and allows a fresh retry", 
   runtime.options.articles = [{ id: "doc", name: "Restored", type: "document" }];
   await page.getByText("Retry").click();
   await page.getByText("Restored", { exact: true }).waitFor();
+});
+
+for (const [surface, setup, locale, theme] of [
+  ["start-picker", "missing", "zh-CN", "light"],
+  ["picker", "expired", "en", "dark"],
+  ["article", "missing", "en", "light"],
+]) {
+  test(surface + " replaces Cindy Setup JSON with account guidance and checks again", async (t) => {
+    const page = await openPlugin(browser, { surface, setup, locale, theme, width: 320, maxHeight: 390 });
+    t.after(() => page.close());
+    const gate = page.locator(".account-gate");
+    await gate.getByRole("heading", {
+      name: locale === "zh-CN" ? "连接 MuseCanto" :
+        setup === "expired" ? "Reconnect to MuseCanto" : "Connect to MuseCanto",
+    }).waitFor();
+    assert.equal(await page.getByRole("alert").count(), 0);
+    assert.doesNotMatch(await page.locator("body").innerText(), /SETUP_REQUIRED|"revision"/);
+    await fits(page);
+    await page.evaluate(() => { window.demo.setup = null; });
+    await gate.getByRole("button", { name: locale === "zh-CN" ? "检查连接" : "Check connection" }).click();
+    await gate.waitFor({ state: "hidden" });
+    if (surface !== "article") await page.locator(".read-row").first().waitFor();
+    else await page.getByRole("heading", { name: "Current article" }).waitFor();
+  });
+}
+
+test("the writing desk waits for authorization, recovers from cancellation and opens without a reload", async (t) => {
+  const runtime = fixture();
+  runtime.options.expired = true;
+  const page = await openPlugin(browser, { surface: "desk", runtime, width: 320, theme: "dark" });
+  t.after(() => page.close());
+  const connect = page.getByRole("button", { name: "Connect read-only" });
+  const writing = page.getByRole("button", { name: "Connect with writing access" });
+  await page.getByRole("heading", { name: "Reconnect to MuseCanto" }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "MuseCanto website" }).getAttribute("href"),
+    "https://musecanto.com/");
+  assert.deepEqual(runtime.requests, []);
+  await fits(page);
+  const scopes = [];
+  const cancellation = Promise.withResolvers();
+  let attempts = 0;
+  await page.route("**/oauth/account/connect", async (route) => {
+    assert.equal(route.request().method(), "POST");
+    scopes.push(route.request().postDataJSON().scopes);
+    if (++attempts === 1) {
+      await cancellation.promise;
+      return route.fulfill({ json: { ok: false, error: "CANCELLED" } });
+    }
+    return route.fulfill({ json: { ok: true, account: { id: "writer", isDefault: false } } });
+  });
+  await page.route("**/oauth/account/default", async (route) => {
+    assert.equal(route.request().postDataJSON().accountId, "writer");
+    runtime.options.expired = false;
+    runtime.options.accountId = "writer";
+    return route.fulfill({ status: 204 });
+  });
+  await connect.click();
+  await page.getByText("Waiting for authorization in your browser…").waitFor();
+  assert.ok(await connect.isDisabled());
+  assert.ok(await writing.isDisabled());
+  cancellation.resolve();
+  await page.getByText("Connection cancelled. You can try again here.").waitFor();
+  await writing.click();
+  await page.locator(".story").first().waitFor();
+  assert.deepEqual(scopes, [["offline_access", "mcp:read"], ["offline_access", "mcp:read", "mcp:write"]]);
+  assert.equal(await page.locator(".account-gate").count(), 0);
 });
 
 test("legacy journals require a merge and retry interrupted writes after reopening", async (t) => {

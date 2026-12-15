@@ -1,6 +1,6 @@
 {
   "name": "MuseCanto",
-  "description": "在 Cindy 任务中查找、创作和修订 MuseCanto 稿件，保存并关联素材。",
+  "description": "连接 musecanto.com 账号，在 Cindy 中浏览稿件、素材和电子书，边聊边写，确认后将新稿或修改保存到 MuseCanto 工作区。",
   "whenToUse": "用户引用 MuseCanto 稿件、搜索、起草、收集素材或写回时调用。遇到 @MuseCanto 文字引用，将方括号内的 mc- 短码原样作为 query 传给 resolve_article。",
   "tools": {
     "complete_articles": {

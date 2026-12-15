@@ -182,7 +182,11 @@ export function fixture(consumers = []) {
         return Response.json([
           {
             key: "account",
-            accounts: [{ id: options.accountId, status: options.disconnected ? "offline" : "connected", isDefault: true }],
+            accounts: options.disconnected ? [] : [{
+              id: options.accountId,
+              status: options.expired ? "expired" : "connected",
+              isDefault: true,
+            }],
           },
         ]);
       },

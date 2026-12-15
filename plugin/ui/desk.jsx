@@ -41,6 +41,8 @@ import { askRuntime, watchHostLocale } from "./bridge";
 import { ReferenceReader } from "./reference-reader";
 import { readingKey, retainExcerpt } from "./reading-state";
 import { Landscape } from "./landscape";
+import { AccountGate } from "./account-gate";
+import { connectAccount } from "./account";
 import { t, plural } from "../../i18n/runtime.js";
 
 const request = (tool, args = {}) => askRuntime("musecanto.desk", { type: "request", tool, args });
@@ -260,8 +262,19 @@ async function restoreDesk(args, isCurrent = () => true) {
   return page;
 }
 
-function DeskStart({ error }) {
+function DeskStart({ error, reload }) {
   const [visible, setVisible] = useState(false);
+  const [authorization, setAuthorization] = useState(null);
+  async function connect(write) {
+    setAuthorization({ pending: true });
+    try {
+      await connectAccount(write);
+      setAuthorization(null);
+      reload();
+    } catch (error) {
+      setAuthorization({ error: { cancelled: error.code === "CANCELLED" } });
+    }
+  }
   useEffect(() => {
     // Avoid flashing the loading screen on a quick cache hit.
     const timer = setTimeout(() => setVisible(true), 150);
@@ -271,7 +284,10 @@ function DeskStart({ error }) {
   const label = t("Loading…");
   return (
     <main className="desk starting">
-      {error ? (
+      {error?.accountSetup ? (
+        <AccountGate state={error.accountSetup} connect={connect} busy={authorization?.pending}
+          error={authorization?.error} />
+      ) : error ? (
         <Notice error={error} />
       ) : (
         <div className="desk-loader" role="status" aria-label={label}>
@@ -406,7 +422,11 @@ function Desk() {
       .catch((error) => {
         if (!current) return;
         if (error.resetDesk) discardPage();
-        setRefreshError({ message: error.message, retry: () => browse({ resume: true }) });
+        setRefreshError({
+          message: error.message,
+          accountSetup: error.accountSetup,
+          retry: () => browse({ resume: true }),
+        });
       });
     return () => { current = false; };
   }, [data, tab, refs, shelf, view, openBook, op.busy]);
@@ -501,6 +521,15 @@ function Desk() {
       } else setView(p.organizationSlug === base.organizationSlug ? { kind: "draft" } : null);
     });
   }
+  const pageError = op.error || refreshError;
+  if (!data || pageError?.accountSetup) {
+    return (
+      <DeskStart error={pageError} reload={() => {
+        discardPage();
+        browse({ resume: true });
+      }} />
+    );
+  }
   if (openBook) {
     const { item, scroll } = openBook;
     const key = readingKey(base, item);
@@ -571,7 +600,6 @@ function Desk() {
       />
     );
   }
-  if (!data) return <DeskStart error={op.error || refreshError} />;
   const error = (
     <Notice
       busy={op.busy}
