@@ -380,10 +380,62 @@ svg {
 }
 .desk.starting {
   display: grid;
-  grid-template-rows: 1fr auto 1fr;
+  place-items: center;
   min-height: 100dvh;
-  padding-block-end: 0;
-  align-items: start;
+  padding-block: 20px;
+}
+.starting .notice {
+  max-width: 520px;
+}
+.desk-loader {
+  display: grid;
+  justify-items: center;
+  gap: 24px;
+  text-align: center;
+  animation: desk-loader-in 280ms ease-out both;
+}
+.desk-loader-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--tint), transparent 72%);
+}
+.desk-loader-mark::before,
+.desk-loader-mark::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--brand);
+  border-radius: inherit;
+  opacity: 0.42;
+  animation: desk-loader-breathe 2.4s ease-in-out infinite;
+}
+.desk-loader-mark::after {
+  inset: -10px;
+  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+  animation-delay: 0.7s;
+}
+.desk-loader-caption {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+}
+.desk-loader-wordmark {
+  font: 700 24px/1.2 var(--serif);
+  letter-spacing: -0.04em;
+}
+@keyframes desk-loader-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes desk-loader-breathe {
+  50% {
+    opacity: 0.8;
+    transform: scale(1.07);
+  }
 }
 .mast {
   height: 86px;
@@ -403,7 +455,8 @@ svg {
   transform: scale(1.3);
 }
 @media (prefers-color-scheme: dark) {
-  .brand img {
+  .brand img,
+  .desk-loader-mark img {
     filter: brightness(1.85);
   }
 }
@@ -601,8 +654,7 @@ svg {
   margin-right: auto;
   font-variant-numeric: tabular-nums;
 }
-.feature,
-.welcome {
+.feature {
   grid-column: 1/-1;
   position: relative;
   overflow: hidden;
@@ -610,8 +662,6 @@ svg {
   isolation: isolate;
   border: 0;
   border-radius: 16px;
-}
-.feature {
   padding: 29px clamp(24px, 3vw, 42px);
   min-height: 230px;
   align-items: flex-start;
@@ -645,10 +695,6 @@ svg {
 }
 .feature footer [data-variant="outline"]:hover {
   background: var(--card);
-}
-.welcome {
-  padding: 50px 32px;
-  margin-top: 24px;
 }
 .landscape {
   position: absolute;

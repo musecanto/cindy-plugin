@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+- Open the desk with a centered MuseCanto quill, softly pulsing rings and a localized loading label. The loading banner is gone, and quick cache hits skip the animation.
+- Keep the branded loading screen readable in both themes and in narrow windows. If your system requests reduced motion, the rings stay still.
+
 ## 0.10.0
 
 - Open EPUB, MOBI and AZW3 books in Bookshelf, search reading notes and resume across devices.

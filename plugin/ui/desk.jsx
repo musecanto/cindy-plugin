@@ -268,21 +268,30 @@ async function restoreDesk(args, isCurrent = () => true) {
   return page;
 }
 
-function DeskStart({ error, notice }) {
+function DeskStart({ error }) {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
-    // Avoid building the landscape or flashing a spinner on a quick cache hit.
+    // Avoid flashing the loading screen on a quick cache hit.
     const timer = setTimeout(() => setVisible(true), 150);
     return () => clearTimeout(timer);
   }, []);
   if (!visible && !error) return null;
+  const label = t("Loading…");
   return (
     <main className="desk starting">
-      <div className="welcome">
-        <Landscape />
-        <Brand />
-      </div>
-      {notice}
+      {error ? (
+        <Notice error={error} />
+      ) : (
+        <div className="desk-loader" role="status" aria-label={label}>
+          <div className="desk-loader-mark" aria-hidden="true">
+            <img src="icon.png" alt="" width="64" height="64" />
+          </div>
+          <div className="desk-loader-caption">
+            <p className="desk-loader-wordmark" aria-hidden="true">MuseCanto</p>
+            <p>{label}</p>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
@@ -582,15 +591,14 @@ function Desk() {
       />
     );
   }
+  if (!data) return <DeskStart error={op.error || refreshError} />;
   const error = (
     <Notice
-      busy={!data || op.busy}
-      initial={!data}
+      busy={op.busy}
       error={op.error || refreshError}
-      clear={data && (() => { op.clear(); setRefreshError(null); })}
+      clear={() => { op.clear(); setRefreshError(null); }}
     />
   );
-  if (!data) return <DeskStart error={op.error || refreshError} notice={error} />;
   if (view)
     return (
       <main className="desk focused">

@@ -835,17 +835,46 @@ test("library glyphs, book fallback and low-profile focus styles", async (t) => 
   await fits(page);
 });
 
-for (const [width, height] of [[1162, 835], [1175, 422], [320, 520]]) {
-  test("desk centers the cold start spinner at " + width + "x" + height, async (t) => {
-    const page = await openPlugin(browser, { surface: "desk", width, height, pending: true });
+for (const [width, height, theme, locale, label] of [
+  [1162, 835, "light", "en", "Loading…"],
+  [1175, 422, "dark", "en", "Loading…"],
+  [320, 520, "dark", "zh-CN", "正在加载…"],
+]) {
+  test("desk centers the branded startup at " + width + "x" + height, async (t) => {
+    const page = await openPlugin(browser, { surface: "desk", width, height, theme, locale, pending: true });
     t.after(() => page.close());
-    const spinner = await page.locator(".loading svg").boundingBox();
-    assert.ok(Math.abs(spinner.y + spinner.height / 2 - height / 2) < 1);
-    assert.ok(Math.abs(spinner.x + spinner.width / 2 - width / 2) < 1);
-    assert.ok((await page.locator(".welcome").boundingBox()).y < 30);
+    const loader = page.getByRole("status", { name: label });
+    await loader.waitFor();
+    const box = await loader.boundingBox();
+    assert.ok(Math.abs(box.y + box.height / 2 - height / 2) < 1);
+    assert.ok(Math.abs(box.x + box.width / 2 - width / 2) < 1);
+    assert.equal(await loader.getByText("MuseCanto").count(), 1);
+    assert.equal(await loader.getByText(label).count(), 1);
+    await page.waitForFunction(() => document.querySelector(".desk-loader img")?.naturalWidth > 0);
+    assert.equal(await page.locator(".mast,.welcome,.landscape,.loading").count(), 0);
     await fits(page);
+    await page.evaluate(() => { window.demo.pending = false; window.demo.resume(); });
+    await page.locator(".mast").waitFor();
+    assert.equal(await loader.count(), 0);
   });
 }
+
+test("desk startup replaces the brand loader with an error and can retry", async (t) => {
+  const page = await openPlugin(browser, { surface: "desk", pending: true });
+  t.after(() => page.close());
+  const loader = page.getByRole("status", { name: "Loading…" });
+  await loader.waitFor();
+  await page.evaluate(() => {
+    window.demo.pending = false;
+    window.demo.fail = "article_picker";
+    window.demo.resume();
+  });
+  await page.getByRole("alert").waitFor();
+  assert.equal(await loader.count(), 0);
+  await page.getByRole("button", { name: "Retry" }).click();
+  await page.locator(".mast").waitFor();
+  assert.equal(await page.getByRole("alert").count(), 0);
+});
 
 test("new chat picker keeps its opening height even with only one result", async (t) => {
   const page = await openPlugin(browser, { surface: "start-picker", width: 360, pending: true });
