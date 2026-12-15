@@ -5,8 +5,8 @@
   "name": "MuseCanto",
   "description": "Find, draft, and revise MuseCanto articles in Cindy. Collect references and attach them to a draft.",
   "whenToUse": "Use for MuseCanto articles, drafting, references and reviewed edits. For @MuseCanto text references, pass the bracketed mc- code to resolve_article as query.",
-  "version": "0.10.1",
-  "releaseNotes": "The desk opens with a centered MuseCanto quill and softly pulsing rings. The loading banner is gone, and quick cache hits skip the animation.",
+  "version": "0.10.2",
+  "releaseNotes": "Remove local article stars from the desk. In the System reading theme, let the Cindy wallpaper show through the book toolbar and progress bar.",
   "mainView": {
     "title": "MuseCanto",
     "icon": "folder",

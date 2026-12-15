@@ -42,7 +42,7 @@ function epubFixture() {
   );
 }
 async function openReference(page) {
-  await page.getByRole("tab").nth(2).click();
+  await page.getByRole("tab", { name: /^(Bookshelf|书架)$/ }).click();
   await page.locator(".epub-card").click();
   await page.locator(".typeset").waitFor();
 }
@@ -88,7 +88,7 @@ for (const kind of ["EPUB 3", "EPUB 2", "guide page", "missing", "corrupt", "rem
     page.on("request", (r) => {
       if (r.resourceType() === "image" && new URL(r.url()).origin !== "https://plugin.test") images.push(r.url());
     });
-    await page.getByRole("tab").nth(2).click();
+    await page.getByRole("tab", { name: "Bookshelf" }).click();
     await page.locator(".epub-card").click();
     const opening = page.locator(".opening-book section");
     await opening.waitFor();
@@ -284,6 +284,44 @@ test("legacy journals require a merge and retry interrupted writes after reopeni
   await p.getByText("unsent changes").waitFor({ state: "detached" });
   assert.equal(await p.locator("mark[data-note]").count(), 1);
 });
+test("the system book theme shares one surface across the toolbar, text and progress", async (t) => {
+  const page = await openPlugin(browser, {
+    surface: "desk", width: 920, height: 600, epub: epubFixture().toString("base64"),
+  });
+  t.after(() => page.close());
+  // Cindy clears the main view's document background when it displays a wallpaper.
+  await page.addStyleTag({ content: "html, body { background-color: transparent !important; }" });
+  await openReference(page);
+  const reader = page.locator(".folio");
+  const bars = reader.locator(":scope > .folio-bar");
+  const transparent = "rgba(0, 0, 0, 0)";
+  const surfaces = () => bars.evaluateAll((elements) => elements.map((el) => {
+    const style = getComputedStyle(el);
+    return [style.backgroundColor, style.backdropFilter];
+  }));
+  await page.getByRole("button", { name: "Next section" }).click();
+  await page.getByRole("button", { name: "Previous section" }).waitFor({ state: "visible" });
+  for (const width of [920, 320]) {
+    await page.setViewportSize({ width, height: 600 });
+    assert.deepEqual(await surfaces(), [[transparent, "none"], [transparent, "none"]]);
+    const positions = await bars.evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().y));
+    const scrolled = await page.locator(".folio-page").evaluate((el) => {
+      el.scrollTop = 0;
+      el.scrollTop = 300;
+      return el.scrollTop;
+    });
+    assert.ok(scrolled > 0);
+    assert.deepEqual(await bars.evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().y)), positions);
+  }
+  await page.getByRole("button", { name: "Reading preferences" }).click();
+  for (const theme of ["Parchment", "Night"]) {
+    await page.getByRole("button", { name: theme, exact: true }).click();
+    const canvas = await reader.evaluate((el) => getComputedStyle(el).backgroundColor);
+    assert.notEqual(canvas, transparent);
+    assert.deepEqual(await surfaces(), [[canvas, "none"], [canvas, "none"]]);
+  }
+});
+
 test("EPUB sidebar keeps its controls fixed and scrolls along the divider", async (t) => {
   const files = unzipSync(epubFixture());
   const chapters = Array.from({ length: 45 }, (_, i) =>
@@ -486,7 +524,7 @@ test("a failed EPUB request can retry or return to references", async (t) => {
   const page = await openPlugin(browser, { surface: "desk" });
   t.after(() => page.close());
   await page.evaluate((data) => (window.demo.epub = data), epubFixture().toString("base64"));
-  await page.getByRole("tab").nth(2).click();
+  await page.getByRole("tab", { name: "Bookshelf" }).click();
   await page.locator(".epub-card").waitFor();
   await page.evaluate(() => (window.demo.fail = true));
   await page.locator(".epub-card").click();
@@ -599,7 +637,7 @@ test("narrow EPUB note panel and highlights survive reopening without exposing b
 test("read a private EPUB, navigate by title and save an excerpt after review", async (t) => {
   const page = await openPlugin(browser, { surface: "desk", width: 1020, epub: epubFixture().toString("base64") });
   t.after(() => page.close());
-  await page.getByRole("tab").nth(2).click();
+  await page.getByRole("tab", { name: "Bookshelf" }).click();
   await page.locator(".epub-card").click();
   await page.getByLabel("Find a chapter").fill("lake");
   await page.locator(".book-contents nav button").click();
@@ -719,13 +757,14 @@ for (const changeTab of [false, true]) {
     assert.equal(await page.locator(".story h2").textContent(), "Draft");
     assert.equal(await page.locator(".progress").count(), 0);
     await paused.promise;
-    if (changeTab) await page.getByRole("tab").nth(1).click();
+    const references = page.getByRole("tab", { name: "References" });
+    if (changeTab) await references.click();
     gate.resolve();
     await finished.promise;
     if (changeTab) {
-      await page.waitForFunction(() => document.querySelector(".empty"));
+      await page.locator(".material").waitFor();
       await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-      assert.equal(await page.getByRole("tab").nth(1).getAttribute("aria-selected"), "true");
+      assert.equal(await references.getAttribute("aria-selected"), "true");
     } else {
       await page.getByText("Updated article", { exact: true }).waitFor();
     }
@@ -1114,22 +1153,25 @@ for (const options of [
   { locale: "en", theme: "dark", width: 640 },
 ]) {
   const label = Object.values(options).join(" / ");
-  test("desk reading, local stars and references · " + label, async (t) => {
+  test("desk reading and references · " + label, async (t) => {
     const page = await openPlugin(browser, { ...options, surface: "desk" });
     t.after(() => page.close());
     await page.locator(".feature").waitFor();
     await fits(page);
-    await page.locator(".story [aria-pressed]").click();
-    await page.reload();
-    await page.getByRole("tab").nth(1).click();
-    await page.locator(".story [aria-pressed=true]").waitFor();
+    const zh = options.locale === "zh-CN";
+    const tabs = page.getByRole("tab");
+    assert.deepEqual(await tabs.allTextContents(), zh
+      ? ["稿件库", "书架", "素材库"]
+      : ["Articles", "Bookshelf", "References"]);
+    assert.equal(await page.locator(".story [aria-pressed]").count(), 0);
+    await page.locator(".story").getByRole("button", { name: zh ? "暂选此稿" : "Keep for a task" }).waitFor();
     await page.locator(".story h2 button").click();
     await page.locator(".prose").waitFor();
     await page.reload();
     await page.locator(".prose").waitFor();
     await fits(page);
     await page.locator(".reading-bar #nav button").click();
-    assert.equal(await page.getByRole("tab").nth(1).getAttribute("aria-selected"), "true");
+    assert.equal(await page.getByRole("tab", { name: zh ? "稿件库" : "Articles" }).getAttribute("aria-selected"), "true");
     await page.getByRole("tab").last().click();
     await page.locator(".material").waitFor();
     await fits(page);

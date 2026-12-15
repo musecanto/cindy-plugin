@@ -96,7 +96,9 @@ describe("Desk navigation", () => {
     };
     f.storage.set("musecanto.navigation.author", JSON.stringify(saved));
     const resume = async () => (await f.desk("article_picker", { resume: true })).result;
-    assert.partialDeepStrictEqual(await resume(), { navigation: saved, organizationSlug: "team", offset: 10 });
+    assert.partialDeepStrictEqual(await resume(), {
+      navigation: { ...saved, tab: "articles" }, organizationSlug: "team", offset: 10,
+    });
     assert.partialDeepStrictEqual(f.requests.at(-1).params, {
       name: "search_documents", arguments: { organizationSlug: "team", query: saved.query, offset: 10 },
     });

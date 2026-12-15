@@ -371,7 +371,7 @@ main.opening-book {
 .folio.auto {
   --stroke: color-mix(in srgb, var(--fg) 12%, transparent);
 }
-.folio.auto :is(.book-contents, .book-notes, .folio-bar) {
+.folio.auto :is(.book-contents, .book-notes) {
   background: color-mix(in srgb, var(--card) 46%, transparent);
   backdrop-filter: blur(20px);
 }
@@ -452,6 +452,10 @@ main.opening-book {
   border-color: var(--stroke);
   position: relative;
   z-index: 3;
+}
+.folio.auto > .folio-bar {
+  /* The grid keeps text out of the bars, so the reader can share one background. */
+  background: transparent;
 }
 .folio header {
   border-bottom: 1px solid;

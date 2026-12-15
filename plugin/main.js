@@ -163,7 +163,7 @@ async function connect(callId, accountId) {
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.10.1" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.10.2" },
   });
   if (init.protocolVersion !== protocol)
     throw new Error(t("This MuseCanto MCP protocol version is unsupported."));
@@ -252,7 +252,10 @@ function deskLocation(userId, profile) {
       ["articles", "stars", "refs", "shelf"].includes(saved.tab) &&
       [saved.query, saved.refsQuery, saved.shelfQuery].every((q) => q == null || (typeof q === "string" && q.length <= 200)) &&
       [saved.offset, saved.refsOffset, saved.shelfOffset].every((n) => n == null || (Number.isInteger(n) && n >= 0 && n <= 100000))
-    ) return saved;
+    ) {
+      // Older versions may have saved the removed Stars tab.
+      return saved.tab === "stars" ? { ...saved, tab: "articles" } : saved;
+    }
   } catch {
     // Invalid or unavailable storage should never block opening the desk.
   }

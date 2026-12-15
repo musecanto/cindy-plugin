@@ -13,7 +13,6 @@ import {
   List,
   PenLine,
   RefreshCw,
-  Star,
   TextQuote,
 } from "lucide-react";
 import { Button } from "./components/button";
@@ -152,7 +151,7 @@ function Draft({ data, busy, submit, back }) {
   );
 }
 
-function Story({ article, book, featured, starred, onStar, read, keep, busy }) {
+function Story({ article, book, featured, read, keep, busy }) {
   const date = dateText(article.updatedAt);
   return (
     <article className={featured ? "feature story" : "story"}>
@@ -192,13 +191,6 @@ function Story({ article, book, featured, starred, onStar, read, keep, busy }) {
         ) : (
           <time>{date}</time>
         )}
-        <IconButton
-          label={starred ? t("Remove star") : t("Star article")}
-          aria-pressed={starred}
-          onClick={onStar}
-        >
-          <Star fill={starred ? "currentColor" : "none"} />
-        </IconButton>
         <IconButton label={t("Keep for a task")} disabled={busy} onClick={keep}>
           <BookmarkPlus />
         </IconButton>
@@ -225,7 +217,7 @@ async function restoreDesk(args, isCurrent = () => true) {
     userId: data.userId, organizationSlug: data.organizationSlug,
     ...(args.background && { background: true }),
   };
-  const page = { data, tab: saved?.tab === "stars" ? "stars" : "articles", stale: cached?.stale };
+  const page = { data, tab: "articles", stale: cached?.stale };
   if (!saved || !isCurrent()) return page;
   try {
     if (saved.tab === "refs") {
@@ -302,7 +294,6 @@ function Desk() {
   const [data, setData] = useState();
   const [tab, setTab] = useState("articles");
   const [view, setView] = useState(null);
-  const [stars, setStars] = useState([]);
   const [refs, setRefs] = useState();
   const [shelf, setShelf] = useState();
   const restoreScroll = useRef(null);
@@ -372,7 +363,6 @@ function Desk() {
     setOpenBook(page.book);
     setView(page.view);
     setMessage("");
-    setStars(load(keyFor("stars", page.data), []));
   }
   function discardPage() {
     setData(null);
@@ -380,7 +370,6 @@ function Desk() {
     setView(null);
     setRefs(null);
     setShelf(null);
-    setStars([]);
   }
   function browse(args) {
     setRefreshError(null);
@@ -439,15 +428,6 @@ function Desk() {
       setRefs(await loadReferences(base, query, previous));
       setTab("refs");
       setMessage("");
-    });
-  }
-  function star(article) {
-    const next = stars.some((s) => s.id === article.id)
-      ? stars.filter((s) => s.id !== article.id)
-      : [article, ...stars];
-    op.run(() => {
-      localStorage.setItem(keyFor("stars", data), JSON.stringify(next));
-      setStars(next);
     });
   }
   function read(article) {
@@ -648,8 +628,7 @@ function Desk() {
     );
   const articles = tab === "articles";
   const searching = tab === "shelf" ? shelf : tab === "refs" ? refs : data;
-  const items = articles ? data.items : stars;
-  const feature = articles && !data.query && !data.offset && layout === "grid";
+  const feature = !data.query && !data.offset && layout === "grid";
   const org = !!base.organizationSlug;
   const resume = org && load(keyFor("draft", data), null);
   const title = data.pending ? t("Review changes") : resume ? t("Resume draft") : t("New draft");
@@ -712,10 +691,6 @@ function Desk() {
                   <Files />
                   {t("Articles")}
                 </TabsTrigger>
-                <TabsTrigger value="stars" disabled={op.busy}>
-                  <Star />
-                  {t("Starred")}
-                </TabsTrigger>
                 <TabsTrigger value="shelf" disabled={op.busy}>
                   <BookOpen />
                   {t("Bookshelf")}
@@ -726,15 +701,13 @@ function Desk() {
                 </TabsTrigger>
               </TabsList>
             </Tabs>
-            {tab !== "stars" && (
-              <SearchBox
-                key={tab + base.organizationSlug + !!shelf?.notes}
-                query={searching.query}
-                busy={op.busy}
-                placeholder={tab === "shelf" ? (shelf.notes ? t("Search reading notes") : t("Search books")) : articles ? t("Search this workspace") : t("Search references")}
-                submit={(query) => (tab === "shelf" ? browseShelf(query, null, shelf.notes) : articles ? browse({ ...book, query }) : references(query))}
-              />
-            )}
+            <SearchBox
+              key={tab + base.organizationSlug + !!shelf?.notes}
+              query={searching.query}
+              busy={op.busy}
+              placeholder={tab === "shelf" ? (shelf.notes ? t("Search reading notes") : t("Search books")) : articles ? t("Search this workspace") : t("Search references")}
+              submit={(query) => (tab === "shelf" ? browseShelf(query, null, shelf.notes) : articles ? browse({ ...book, query }) : references(query))}
+            />
           </div>
           {tab === "shelf" ? (
             <>
@@ -784,20 +757,14 @@ function Desk() {
           ) : (
             <>
               <div className="shelf-tools">
-                {articles && !data.query && !!data.books.length ? (
+                {!data.query && !!data.books.length ? (
                   <Library
                     data={data}
                     disabled={op.busy}
                     choose={(bookId) => browse({ ...base, bookId })}
                   />
                 ) : (
-                  <h2>
-                    {articles
-                      ? data.query
-                        ? t("Search results")
-                        : t("Articles")
-                      : t("Starred on this device")}
-                  </h2>
+                  <h2>{data.query ? t("Search results") : t("Articles")}</h2>
                 )}
                 <div className="layout-switch">
                   {[
@@ -819,34 +786,26 @@ function Desk() {
                 </div>
               </div>
               <div className={"stories " + layout}>
-                {items.map((a, i) => (
+                {data.items.map((a, i) => (
                   <Story
                     key={a.id}
                     article={a}
                     featured={feature && i === 0}
                     busy={op.busy}
                     book={data.books.find((b) => b.id === a.bookId)}
-                    starred={stars.some((s) => s.id === a.id)}
-                    onStar={() => star(a)}
                     read={() => read(a)}
                     keep={() => keep(a)}
                   />
                 ))}
               </div>
-              {!items.length && (
-                <Empty icon={BookMarked}>
-                  {articles
-                    ? noResults(data)
-                    : t("Star an article to keep it here on this device.")}
-                </Empty>
+              {!data.items.length && (
+                <Empty icon={BookMarked}>{noResults(data)}</Empty>
               )}
-              {articles && (
-                <Pages
-                  data={data}
-                  busy={op.busy}
-                  move={(offset) => browse({ ...book, query: data.query, offset })}
-                />
-              )}
+              <Pages
+                data={data}
+                busy={op.busy}
+                move={(offset) => browse({ ...book, query: data.query, offset })}
+              />
             </>
           )}
         </>

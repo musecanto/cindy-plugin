@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.2
+
+- Remove the Stars tab and article star buttons from the desk. If the desk was last open on Stars, it now opens the article library in the same workspace.
+- Let wallpapers show through the book toolbar and progress bar in the System reading theme. Both bars share the reading area's background and stay in place as you scroll.
+
 ## 0.10.1
 
 - Open the desk with a centered MuseCanto quill, softly pulsing rings and a localized loading label. The loading banner is gone, and quick cache hits skip the animation.
