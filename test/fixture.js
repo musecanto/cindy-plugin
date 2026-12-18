@@ -115,6 +115,9 @@ export function fixture(consumers = []) {
           nextOffset: end < options.body.length ? end : null,
         };
       }
+      case "list_publish_platforms":
+        assert.equal(input.contentKind, "document");
+        return { items: [{ key: "zhihu", name: "知乎", nameEn: "Zhihu" }] };
       case "create_document":
       case "update_document":
       case "create_ebook_excerpt":

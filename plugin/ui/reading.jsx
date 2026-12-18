@@ -15,7 +15,7 @@ import { Button } from "./components/button";
 import { Badge } from "./components/badge";
 import { Back, Empty, IconButton, LibraryIcon } from "./common";
 import { cardReading, readingKey, materialTitle } from "./reading-state";
-import { t, plural, actionLabel, destinationLabel } from "../../i18n/runtime.js";
+import { t, plural, actionLabel, destinationLabel, locale } from "../../i18n/runtime.js";
 
 export function External({ article, open }) {
   let url;
@@ -173,6 +173,9 @@ export function Proposal({ proposal: p, decide, busy, targets, target }) {
         {[
           p.organizationSlug,
           destinationLabel(p),
+          p.platform && t("Article icon: {name}", {
+            name: locale === "zh-CN" ? p.platform.name : p.platform.nameEn || p.platform.name,
+          }),
           p.version != null && t("Revision {version}", { version: p.version }),
         ]
           .filter(Boolean)

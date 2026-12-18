@@ -165,7 +165,7 @@ async function connect(callId, accountId) {
   const init = await request("initialize", {
     protocolVersion: protocol,
     capabilities: {},
-    clientInfo: { name: "MuseCanto for Cindy", version: "0.10.6" },
+    clientInfo: { name: "MuseCanto for Cindy", version: "0.11.0" },
   });
   if (init.protocolVersion !== protocol)
     throw new Error(t("This MuseCanto MCP protocol version is unsupported."));
@@ -936,6 +936,21 @@ async function handle(msg, session, desk = false, deskAccount) {
         name,
         markdown,
       };
+      let platform;
+      if (args.channel !== undefined) {
+        const key = required(args.channel, "channel", 80).trim().toLowerCase();
+        const { items } = await call("list_publish_platforms", { contentKind: "document" });
+        const matches = items.filter((item) =>
+          [item.name, item.nameEn].some((name) => name?.toLowerCase() === key),
+        );
+        const target = items.find((item) => item.key === key) ?? (matches.length === 1 && matches[0]);
+        if (!target)
+          throw new Error(t("Choose an available article platform: {keys}", {
+            keys: items.map((item) => item.key).join(", "),
+          }));
+        input.channel = target.key;
+        platform = { key: target.key, name: target.name, nameEn: target.nameEn };
+      }
       const destination = args.bookId
         ? (
             await call("get_book", {
@@ -949,6 +964,7 @@ async function handle(msg, session, desk = false, deskAccount) {
         ...(!args.bookId && { defaultDestination: "inbox" }),
         organizationSlug: space,
         title: name,
+        ...(platform && { platform }),
         destination,
         text: markdown,
       });

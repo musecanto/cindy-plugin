@@ -1,4 +1,6 @@
 {
+  "Article icon: {name}": "文章图标：{name}",
+  "Choose an available article platform: {keys}": "请选择可用的文章平台：{keys}",
   "Bookshelf": "书架",
   "Also attach to an article from the current list": "可同时关联当前列表中的稿件",
   "Return to book": "回到原书",

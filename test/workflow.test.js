@@ -21,6 +21,22 @@ it("localizes a pending preview and its replayed receipt without altering the dr
   assert.equal(f.writes.length, 1);
 });
 
+it("checks a platform draft against the live catalog and forwards its key only after confirmation", async () => {
+  for (const channel of ["知乎", "zhihu", "Zhihu"]) {
+    const f = fixture();
+    const preview = (await f.call("propose_article", { ...draft, channel })).structuredContent;
+    assert.equal(preview.platform.key, "zhihu");
+    assert.equal(f.writes.length, 0);
+    await f.call("confirm_save", { proposalId: preview.proposalId });
+    assert.equal(f.writes[0].input.channel, "zhihu");
+    assert.equal(Object.hasOwn(f.writes[0].input, "emoji"), false);
+    assert.equal(Object.hasOwn(f.writes[0].input, "icon"), false);
+  }
+  const f = fixture();
+  assert.equal((await f.call("propose_article", { ...draft, channel: "missing" })).isError, true);
+  assert.equal(f.writes.length, 0);
+});
+
 describe("Desk navigation", () => {
   const resume = { resume: true, allowCache: true };
   const refresh = { resume: true, background: true, userId: "author" };

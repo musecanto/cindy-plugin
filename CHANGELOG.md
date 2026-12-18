@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0
+
+- Drafts created in chat can use the intended platform’s icon. Review the platform on the confirmation card before saving. General drafts keep their existing behavior.
+
 ## 0.10.6
 
 - Display MuseCanto-hosted images in the desk, picker and task view while preserving the original Markdown. Unavailable images and images from other sites retain their text descriptions.

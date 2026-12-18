@@ -45,6 +45,8 @@ Use the sidebar to search chapters, bookmarks or the full text separately. Open 
 
 Search **Reading notes** across books and return to the highlighted passage. When reviewing an excerpt you can also choose an article from the current list. Confirm to save a snapshot with a link back to the book.
 
+For a platform draft, try “Write a Zhihu edition of this article.” Check the platform icon label in the preview before saving. This sets the article icon without publishing the draft.
+
 ## Account access and data
 
 Cindy stores the OAuth credentials. The plugin sends authorized requests to the MuseCanto service at `mcp.musecanto.com` and respects the connected account’s workspace permissions. Article previews load images from MuseCanto’s asset service without sending your OAuth token. Images from other sites appear as text. Drafts in progress, reading preferences, article selections, and pending previews stay on this device. After you confirm a save, the result is stored in your MuseCanto workspace. You can disconnect the account in the plugin settings or revoke Cindy’s access in MuseCanto’s AI connection settings.

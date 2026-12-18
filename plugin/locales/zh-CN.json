@@ -67,7 +67,7 @@
       }
     },
     "propose_article": {
-      "description": "预览新稿，在卡片确认后创建并绑定到当前任务。",
+      "description": "预览新稿。明确写给某个平台时，传 channel 使用对应平台图标。通用稿或仅提到平台时省略。用户在卡片确认后才保存并绑定，不会发布。",
       "parameters": {
         "/properties/organizationSlug": {
           "description": "工作区 slug，来自工作区列表"
@@ -80,6 +80,9 @@
         },
         "/properties/markdown": {
           "description": "完整 Markdown 正文，保留未改动部分"
+        },
+        "/properties/channel": {
+          "description": "目标平台的标识或名称，例如 wechat（微信公众号）、zhihu、xiaohongshu、juejin、x、reddit。"
         }
       }
     },

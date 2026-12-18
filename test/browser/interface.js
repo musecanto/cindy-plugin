@@ -1613,11 +1613,13 @@ test("desk autosaves locally, restores the draft and asks for explicit review", 
   await page.addInitScript(() => window.addEventListener("DOMContentLoaded", () => {
     window.demo.proposal = {
       proposalId: "draft-review", label: "Create article", organizationSlug: "personal",
+      platform: { key: "zhihu", name: "知乎", nameEn: "Zhihu" },
       title: "My draft", text: "A line of text",
     };
   }));
   await page.reload();
   await page.locator(".preview").waitFor();
+  await page.getByText("Article icon: Zhihu", { exact: false }).waitFor();
   assert.deepEqual(await page.evaluate(() => demo.calls.map((c) => c.name)), ["article_picker"]);
   await page.getByRole("button", { name: "Create article" }).click();
   await page.locator(".receipt").waitFor();

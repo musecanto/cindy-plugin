@@ -65,7 +65,7 @@
       }
     },
     "propose_article": {
-      "description": "Preview a new draft. Create and bind it after the user confirms in the card.",
+      "description": "Preview a new draft. For a draft intended for one platform, set channel to its platform key or name for its default article icon. Omit for general drafts and mentions. Save only after card confirmation. This never publishes.",
       "parameters": {
         "/properties/organizationSlug": {
           "description": "Workspace slug returned by the workspace list"
@@ -78,6 +78,9 @@
         },
         "/properties/markdown": {
           "description": "Complete Markdown body, preserving unchanged sections"
+        },
+        "/properties/channel": {
+          "description": "Target platform key or name, e.g. wechat, zhihu, xiaohongshu, juejin, x or reddit."
         }
       }
     },
