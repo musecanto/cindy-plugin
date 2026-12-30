@@ -197,17 +197,20 @@ for (const kind of ["EPUB 3", "EPUB 2", "guide page", "missing", "corrupt", "rem
     await page.locator(".epub-card").click();
     const opening = page.locator(".opening-book section");
     await opening.waitFor();
-    assert.equal(await opening.locator("svg").count(), 0);
     assert.equal(await opening.locator("h2").textContent(), "example");
     assert.equal(await opening.locator("progress").evaluate((el) => el.value < 100), streaming);
+    assert.equal((await opening.locator("progress").boundingBox()).width, 96);
     const cover = opening.locator("img");
+    const mark = opening.locator(".brand-loading-mark");
     if (["EPUB 3", "EPUB 2", "guide page"].includes(kind)) {
       await cover.waitFor();
+      await mark.waitFor({ state: "hidden" });
       assert.equal(await cover.getAttribute("src"), png);
       const box = await cover.boundingBox();
       assert.ok(box.height <= 114 && Math.abs(box.width / box.height - 2 / 3) < 0.01);
     } else {
       await cover.waitFor({ state: "detached" });
+      await mark.waitFor();
     }
     await fits(page);
     gate.resolve();
@@ -1112,7 +1115,19 @@ for (const [width, height, theme, locale, label] of [
     assert.ok(Math.abs(box.x + box.width / 2 - width / 2) < 1);
     assert.equal(await loader.getByText("MuseCanto").count(), 1);
     assert.equal(await loader.getByText(label).count(), 1);
-    await page.waitForFunction(() => document.querySelector(".desk-loader img")?.naturalWidth > 0);
+    const mark = loader.locator(".brand-loading-mark");
+    assert.equal((await mark.boundingBox()).width, 64);
+    const track = loader.locator(".brand-loading-track");
+    const motion = () => track.evaluate((el) => getComputedStyle(el, "::after").animationName);
+    const trackBox = await track.boundingBox();
+    assert.equal(trackBox.width, 96);
+    assert.equal(trackBox.height, 2);
+    assert.equal(await motion(), "brand-loading-progress");
+    assert.match(await page.evaluate(() => getComputedStyle(document.body).backgroundImage), /radial-gradient/);
+    if (width === 320) {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(await motion(), "none");
+    }
     assert.equal(await page.locator(".mast,.welcome,.landscape,.loading").count(), 0);
     await fits(page);
     await page.evaluate(() => { window.demo.pending = false; window.demo.resume(); });
@@ -1165,9 +1180,9 @@ test("compact picker bounds, independent scrolling and returning to the same res
   t.after(() => page.close());
   await page.locator(".loading").waitFor();
   const area = await page.locator("main").boundingBox();
-  const spinner = await page.locator(".loading svg").boundingBox();
+  const loader = await page.locator(".loading .brand-loading").boundingBox();
   for (const [axis, size] of [["x", "width"], ["y", "height"]]) {
-    assert.ok(Math.abs(spinner[axis] + spinner[size] / 2 - area[axis] - area[size] / 2) < 1);
+    assert.ok(Math.abs(loader[axis] + loader[size] / 2 - area[axis] - area[size] / 2) < 1);
   }
   assert.equal(await page.locator('[data-slot="skeleton"]').count(), 0);
   assert.equal(area.height, 365);

@@ -164,21 +164,36 @@
   box-shadow: 0 10px 22px #20160920, 0 2px 5px #20160914;
   margin-bottom: 6px;
 }
+.opening-book section:has(.opening-cover:not([hidden])) .brand-loading-mark {
+  display: none;
+}
 .opening-book h2 {
   font: 700 23px/1.5 var(--serif);
 }
 .opening-book progress {
-  width: min(220px, 70vw);
+  width: 96px;
+  height: 2px;
+  margin-top: 6px;
+}
+.opening-book progress::-webkit-progress-bar {
+  background: var(--loading-track);
+  border-radius: 0;
+}
+.opening-book progress::-webkit-progress-value {
+  background: var(--loading-ink);
+  border-radius: 0;
 }
 .opening-book progress:indeterminate {
-  background: linear-gradient(90deg, var(--hover), var(--brand), var(--hover));
-  background-size: 200%;
-  animation: reading-load 1.5s infinite linear;
+  background: linear-gradient(var(--loading-ink) 0 0) 0 0 / 45% 100% no-repeat var(--loading-track);
+  animation: reading-load 1.6s ease-in-out infinite alternate;
 }
 @keyframes reading-load {
   to {
-    background-position: -200%;
+    background-position: 100% 0;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .opening-book progress:indeterminate { animation: none; }
 }
 .folio .notes-toggle {
   position: relative;

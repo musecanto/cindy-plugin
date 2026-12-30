@@ -8,13 +8,13 @@ import {
   ChevronLeft,
   ChevronRight,
   Inbox,
-  LoaderCircle,
   Search,
   X,
 } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./components/select";
 import { Button } from "./components/button";
 import { Input } from "./components/input";
+import { BrandLoading } from "./brand-loading";
 import { t, locale } from "../../i18n/runtime.js";
 
 export function useRequest() {
@@ -61,12 +61,7 @@ export function Notice({ busy, error, clear, initial }) {
       </div>
     );
   if (!busy) return null;
-  if (initial)
-    return (
-      <div role="status" className="loading" aria-label={t("Loading…")}>
-        <LoaderCircle size={22} aria-hidden="true" />
-      </div>
-    );
+  if (initial) return <BrandLoading className="loading" />;
   return <div className="progress" role="status" aria-label={t("Loading…")} />;
 }
 

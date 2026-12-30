@@ -43,6 +43,7 @@ import { createReaderDisplay } from "./reader-preferences";
 import { readingKey, retainExcerpt } from "./reading-state";
 import { Landscape } from "./landscape";
 import { AccountGate } from "./account-gate";
+import { BrandLoading } from "./brand-loading";
 import { connectAccount } from "./account";
 import { t, plural } from "../../i18n/runtime.js";
 
@@ -282,7 +283,6 @@ function DeskStart({ error, reload }) {
     return () => clearTimeout(timer);
   }, []);
   if (!visible && !error) return null;
-  const label = t("Loading…");
   return (
     <main className="desk starting">
       {error?.accountSetup ? (
@@ -291,15 +291,7 @@ function DeskStart({ error, reload }) {
       ) : error ? (
         <Notice error={error} />
       ) : (
-        <div className="desk-loader" role="status" aria-label={label}>
-          <div className="desk-loader-mark" aria-hidden="true">
-            <img src="icon.png" alt="" width="64" height="64" />
-          </div>
-          <div className="desk-loader-caption">
-            <p className="desk-loader-wordmark" aria-hidden="true">MuseCanto</p>
-            <p>{label}</p>
-          </div>
-        </div>
+        <BrandLoading className="desk-loader" />
       )}
     </main>
   );

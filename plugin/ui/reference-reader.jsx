@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "./components/button";
+import { BrandLoadingMark } from "./brand-loading";
 import { BookReader } from "./book-reader";
 import { coverPreview, parseBook } from "./epub";
 import { materialTitle, openJournal } from "./reading-state";
@@ -116,6 +117,7 @@ export function ReferenceReader({ item, load, storageKey, back, workspace, displ
       />
     );
   if (!visible && !failure) return null;
+  const label = percent === 100 ? t("Preparing chapters…") : t("Opening book…");
   return (
     <main className="opening-book">
       <Button variant="ghost" onClick={back}>
@@ -123,6 +125,7 @@ export function ReferenceReader({ item, load, storageKey, back, workspace, displ
         {t("Back to bookshelf")}
       </Button>
       <section aria-live="polite">
+        {!failure && <BrandLoadingMark />}
         {cover && !failure && (
           <img
             className="opening-cover"
@@ -144,8 +147,8 @@ export function ReferenceReader({ item, load, storageKey, back, workspace, displ
           </>
         ) : (
           <>
-            <small>{percent === 100 ? t("Preparing chapters…") : t("Opening book…")}</small>
-            <progress max={100} value={percent || undefined} />
+            <progress aria-label={label} max={100} value={percent || undefined} />
+            <small className="brand-loading-label">{label}</small>
           </>
         )}
       </section>
