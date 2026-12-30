@@ -1,4 +1,4 @@
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ArrowUpRight,
@@ -39,6 +39,7 @@ import {
 import { EbookCard, Materials, Proposal, Reader } from "./reading";
 import { askRuntime, watchHostLocale } from "./bridge";
 import { ReferenceReader } from "./reference-reader";
+import { createReaderDisplay } from "./reader-preferences";
 import { readingKey, retainExcerpt } from "./reading-state";
 import { Landscape } from "./landscape";
 import { AccountGate } from "./account-gate";
@@ -320,6 +321,11 @@ function Desk() {
     localStorage.getItem("musecanto.layout") === "list" ? "list" : "grid",
   );
   const [receipt, setReceipt] = useState(null);
+  const userId = data?.userId;
+  const readerDisplay = useMemo(() => createReaderDisplay(
+    () => request("reader_preferences", { userId }),
+    (patch) => request("save_reader_preferences", { userId, patch, requestId: crypto.randomUUID() }),
+  ), [userId]);
   const message = receipt?.title != null
     ? t("Kept “{title}”. Open MuseCanto in a task header to use it.", { title: receipt.title })
     : receipt?.highlightFailed
@@ -539,6 +545,7 @@ function Desk() {
         key={key + version}
         item={item}
         storageKey={key}
+        display={readerDisplay}
         load={(offset, downloadId, retry) => request("read_epub", {
           ...base, ebookId: item.id, version, offset, downloadId, retry,
         })}

@@ -12,7 +12,6 @@ const defaults = {
   spacing: 1.95,
   tone: "auto",
   font: "serif",
-  header: "both",
 };
 const fields = [
   { key: "size", min: 15, max: 30, step: 1, unit: " px" },
@@ -35,8 +34,6 @@ function loadPreferences() {
     if (["auto", "parchment", "night"].includes(stored.tone))
       prefs.tone = stored.tone;
     if (stored.font === "sans") prefs.font = "sans";
-    if (["chapter", "hidden"].includes(stored.header))
-      prefs.header = stored.header;
     return prefs;
   } catch {
     return defaults;
@@ -55,6 +52,40 @@ export function useReaderPreferences() {
     setPrefs((previous) => ({ ...previous, ...patch }));
   }
   return { prefs, change };
+}
+
+export function createReaderDisplay(read, write) {
+  let queue = Promise.resolve();
+  let saved = {};
+  let unsaved = {};
+  let saveError = null;
+  function enqueue(work) {
+    const job = queue.then(work);
+    queue = job.catch(() => {});
+    return job;
+  }
+  return {
+    read: () => enqueue(async () => {
+      try {
+        saved = await read();
+      } catch {
+        // Keep the reader usable while the account's preferences are unavailable.
+      }
+      return { prefs: { ...saved, ...unsaved }, saveError };
+    }),
+    write: (patch) => enqueue(async () => {
+      unsaved = { ...unsaved, ...patch };
+      if (!Object.keys(unsaved).length) return;
+      try {
+        saved = await write(unsaved);
+        unsaved = {};
+        saveError = null;
+      } catch (error) {
+        saveError = error;
+        throw error;
+      }
+    }),
+  };
 }
 export function ReaderTitle({ title, chapter, mode, theme }) {
   return (
@@ -240,7 +271,7 @@ export function ReadingSettings({ prefs, change }) {
             <button
               type="button"
               className="reading-reset"
-              onClick={() => change(defaults)}
+              onClick={() => change({ ...defaults, header: "both" })}
             >
               <RotateCcw />
               {t("Reset defaults")}

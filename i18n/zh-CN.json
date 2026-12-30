@@ -57,6 +57,7 @@
   "Theme": "阅读主题",
   "Typeface": "正文字体",
   "Header": "顶部信息",
+  "Could not save reading preferences. {message}": "阅读偏好保存失败。{message}",
   "Book & chapter": "书名与章节",
   "Chapter": "仅章节",
   "Hidden": "隐藏",

@@ -10,6 +10,7 @@ export function fixture(consumers = []) {
   const storage = new Map();
   const requests = [];
   const writes = [];
+  const readerPreferences = new Map();
   const controls = [];
   const localeEvents = [];
   const channels = new Map();
@@ -83,6 +84,16 @@ export function fixture(consumers = []) {
         return { items: [{ id: "note", title: "Field notes" }], nextOffset: null };
       case "get_ebook_reading":
         return options.reading ?? { position: null, revision: 0, notes: [], marks: [] };
+      case "get_ebook_reader_preferences":
+        return readerPreferences.get(options.userId) ?? {};
+      case "update_ebook_reader_preferences": {
+        const patch = Object.fromEntries(Object.entries(input).filter(
+          ([key, value]) => key !== "idempotencyKey" && value !== undefined,
+        ));
+        const saved = { ...readerPreferences.get(options.userId), ...patch };
+        readerPreferences.set(options.userId, saved);
+        return saved;
+      }
       case "update_ebook_reading":
         writes.push({ tool: name, input });
         return { applied: true, revision: 1 };

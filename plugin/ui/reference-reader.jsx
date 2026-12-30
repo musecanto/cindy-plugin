@@ -51,7 +51,7 @@ async function readReference(item, load, progress, showCover, cancelled, retry) 
   if (!cached && !hasCover && !cancelled()) showCover(result.cover());
   return { result, cached };
 }
-export function ReferenceReader({ item, load, storageKey, back, workspace }) {
+export function ReferenceReader({ item, load, storageKey, back, workspace, display }) {
   const [book, setBook] = useState();
   const [cover, setCover] = useState(null);
   const [percent, setPercent] = useState(0);
@@ -65,19 +65,23 @@ export function ReferenceReader({ item, load, storageKey, back, workspace }) {
     setCover(null);
     setFailure("");
     setPercent(0);
+    const displayState = display.read();
     readReference(item, load, setPercent, setCover, () => cancelled, attempt > 0)
       .then(async (opened) => {
         if (cancelled) return;
         const { result, cached } = opened;
-        const session = await openJournal(storageKey, workspace, cached, (error) => {
-          if (cancelled) return;
-          setBook(null);
-          setFailure(error.message);
-        });
+        const [preferences, session] = await Promise.all([
+          displayState,
+          openJournal(storageKey, workspace, cached, (error) => {
+            if (cancelled) return;
+            setBook(null);
+            setFailure(error.message);
+          }),
+        ]);
         clearTimeout(timer);
         if (!cancelled) {
           setCover(null);
-          setBook({ result, session });
+          setBook({ result, session, preferences });
         }
       })
       .catch((error) => {
@@ -90,7 +94,7 @@ export function ReferenceReader({ item, load, storageKey, back, workspace }) {
       clearTimeout(timer);
       cancelled = true;
     };
-  }, [attempt, storageKey]);
+  }, [attempt, storageKey, display]);
   useEffect(() => {
     if (book) return;
     const escape = (e) => {
@@ -107,6 +111,8 @@ export function ReferenceReader({ item, load, storageKey, back, workspace }) {
         storageKey={storageKey}
         back={back}
         workspace={workspace}
+        display={display}
+        displayState={book.preferences}
       />
     );
   if (!visible && !failure) return null;

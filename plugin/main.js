@@ -624,6 +624,23 @@ async function handle(msg, session, desk = false, deskAccount) {
   const deskKey = "musecanto.desk." + userId;
   if (args.userId && args.userId !== userId)
     throw accessError(t("The account has changed. Reopen the article picker."));
+  const checkWritable = () => {
+    if (!identity.scopes.includes("mcp:write"))
+      throw new Error(
+        t("This connection is read-only. Connect with writing access in the plugin settings."),
+      );
+  };
+  if (desk && msg.tool === "reader_preferences")
+    return call("get_ebook_reader_preferences", {});
+  if (desk && msg.tool === "save_reader_preferences") {
+    checkWritable();
+    const { contentsOpen, header } = args.patch;
+    return call("update_ebook_reader_preferences", {
+      contentsOpen,
+      header,
+      idempotencyKey: required(args.requestId, "requestId"),
+    });
+  }
   if (msg.tool === "article_picker") {
     // Refresh only the visible page while its workspace and library catalog are
     // still valid. Page changes must not extend the catalog's maximum lifetime.
@@ -756,12 +773,6 @@ async function handle(msg, session, desk = false, deskAccount) {
       }
       throw error;
     }
-  };
-  const checkWritable = () => {
-    if (!identity.scopes.includes("mcp:write"))
-      throw new Error(
-        t("This connection is read-only. Connect with writing access in the plugin settings."),
-      );
   };
   const show = (kind, fields) => ({ kind, userId, ...fields });
   function propose(tool, input, preview) {
@@ -1156,6 +1167,8 @@ if (typeof BroadcastChannel !== "undefined") {
     "shelf_notes",
     "excerpt_target",
     "read_epub",
+    "reader_preferences",
+    "save_reader_preferences",
     "reading_state",
     "save_reading",
     "propose_material",
@@ -1166,6 +1179,7 @@ if (typeof BroadcastChannel !== "undefined") {
   const recent = new Set();
   const cacheable = new Set(["article_picker", "read_article", "list_materials"]);
   let queue = Promise.resolve();
+  let preferencesQueue = Promise.resolve();
   let background;
   async function runDesk(tool, args) {
     if (!allowed.has(tool)) throw new Error(t("Unknown MuseCanto operation."));
@@ -1213,6 +1227,11 @@ if (typeof BroadcastChannel !== "undefined") {
         } finally {
           if (background === job) background = undefined;
         }
+      } else if (tool === "reader_preferences" || tool === "save_reader_preferences") {
+        // Reading progress sync can be slow and is independent of display preferences.
+        const operation = preferencesQueue.then(() => runDesk(tool, args));
+        preferencesQueue = operation.catch(() => {});
+        result = await operation;
       } else if (!result) {
         const operation = queue.then(() => runDesk(tool, args));
         queue = operation.catch(() => {});

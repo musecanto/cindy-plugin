@@ -309,7 +309,7 @@ function Contents({ book, marks, current, marked, visit, close }) {
     </aside>
   );
 }
-export function BookReader({ book, storageKey, back, workspace, session }) {
+export function BookReader({ book, storageKey, back, workspace, session, display, displayState }) {
   const [sync, setSync] = useState(() => session.snapshot().status);
   const syncText = {
     synced: t("Synced"),
@@ -349,7 +349,11 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
   const [caption, setCaption] = useState("");
   const [current, setCurrent] = useState();
   const [error, setError] = useState("");
-  const [drawer, setDrawer] = useState(() => !narrow() && (!journal || showBoth()));
+  const [drawer, setDrawer] = useState(
+    () => (!journal || showBoth()) && (displayState.prefs.contentsOpen ?? !narrow()),
+  );
+  const [header, setHeader] = useState(displayState.prefs.header ?? "both");
+  const [displayError, setDisplayError] = useState(displayState.saveError);
   const { prefs, change } = useReaderPreferences();
   const [selection, setSelection] = useState(null);
   const [success, setSuccess] = useState(false);
@@ -399,6 +403,23 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
   }, [session, count]);
   const index = place.index;
   const marked = marks.find((mark) => mark.index === index && Math.abs(mark.ratio - ratio) < 0.012);
+  function saveDisplay(patch) {
+    display.write(patch).then(
+      () => setDisplayError(null),
+      setDisplayError,
+    );
+  }
+  function chooseDrawer(open) {
+    setDrawer(open);
+    saveDisplay({ contentsOpen: open });
+  }
+  function changeSettings({ header: nextHeader, ...typography }) {
+    if (Object.keys(typography).length) change(typography);
+    if (nextHeader !== undefined && nextHeader !== header) {
+      setHeader(nextHeader);
+      saveDisplay({ header: nextHeader });
+    }
+  }
   function setDraft(next) {
     if (next && next.originalComment === undefined)
       next = { ...next, originalComment: next.comment };
@@ -627,7 +648,7 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
         e.preventDefault();
         if (selection) window.getSelection()?.removeAllRanges();
         else if (journal) showNotes(false);
-        else if (drawer && narrow()) setDrawer(false);
+        else if (drawer && narrow()) chooseDrawer(false);
         else back();
         return;
       }
@@ -662,12 +683,12 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
           aria-pressed={drawer}
           onClick={() => {
             if (!drawer && !showBoth()) showNotes(false);
-            setDrawer(!drawer);
+            chooseDrawer(!drawer);
           }}
         >
           <ListTree />
         </IconButton>
-        <ReaderTitle title={title} chapter={caption} mode={prefs.header} theme={prefs.tone} />
+        <ReaderTitle title={title} chapter={caption} mode={header} theme={prefs.tone} />
         <IconButton
           label={marked ? t("Remove bookmark") : t("Add bookmark")}
           aria-pressed={!!marked}
@@ -684,7 +705,7 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
           <NotebookPen />
           {!!notes.length && <span>{notes.length}</span>}
         </IconButton>
-        <ReadingSettings prefs={prefs} change={change} />
+        <ReadingSettings prefs={{ ...prefs, header }} change={changeSettings} />
       </header>
       <div className="folio-body">
         {drawer && (
@@ -694,7 +715,7 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
             marked={marked}
             marks={marks}
             visit={visit}
-            close={() => setDrawer(false)}
+            close={() => chooseDrawer(false)}
           />
         )}
         <div
@@ -795,9 +816,18 @@ export function BookReader({ book, storageKey, back, workspace, session }) {
           <ChevronRight />
         </IconButton>
       </footer>
-      {(op.error || op.busy || proposal || success || selection || noteError) && (
+      {(op.error || op.busy || proposal || success || selection || noteError || displayError) && (
         <div className="clipping">
           <Notice {...op} />
+          {displayError && (
+            <Notice
+              error={{
+                message: t("Could not save reading preferences. {message}", { message: displayError.message }),
+                retry: () => saveDisplay({}),
+              }}
+              clear={() => setDisplayError(null)}
+            />
+          )}
           {noteError && (
             <div role="alert" className="notice error">
               {noteError}

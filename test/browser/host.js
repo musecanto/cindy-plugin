@@ -307,6 +307,15 @@ class App {
         sessionStorage.setItem(key, JSON.stringify(current));
         return { structuredContent: { applied: true, revision: current.revision } };
       }
+      case "reader_preferences":
+      case "save_reader_preferences": {
+        const key = "cloud:reader-preferences:" + args.userId;
+        const current = JSON.parse(sessionStorage.getItem(key)) || {};
+        if (name === "reader_preferences") return { structuredContent: current };
+        const saved = { ...current, ...args.patch };
+        sessionStorage.setItem(key, JSON.stringify(saved));
+        return { structuredContent: saved };
+      }
       case "read_epub": {
         const raw = atob(d.epub);
         const part = raw.slice(args.offset, args.offset + (d.chunkSize || 512));

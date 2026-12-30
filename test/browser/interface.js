@@ -693,6 +693,56 @@ test("EPUB cards open directly, sanitize markup and restore progress and bookmar
   assert.match(await page.locator(".epub-card").textContent(), /Continue reading/);
   assert.equal(await page.evaluate(async () => (await indexedDB.databases()).length), 0);
 });
+test("ebook reader restores the sidebar and header from MuseCanto in a fresh desk", async (t) => {
+  const runtime = fixture();
+  runtime.options.epub = epubFixture();
+  const page = await openPlugin(browser, { surface: "desk", runtime, width: 839 });
+  t.after(() => page.close());
+  await openReference(page);
+  await page.getByLabel("Close panel").click();
+  await page.getByLabel("Reading preferences").click();
+  const dialog = page.getByRole("dialog", { name: "Reading preferences" });
+  await dialog.getByRole("button", { name: "Hidden", exact: true }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  await page.getByLabel("Back to bookshelf").click();
+  await page.locator(".epub-card").click();
+  await page.locator(".typeset").waitFor();
+  assert.equal(await page.locator(".book-contents").count(), 0);
+  assert.equal(await page.getByLabel("Show full title and chapter").count(), 0);
+
+  await page.close();
+  runtime.storage.clear();
+  runtime.boot();
+  const reopened = await openPlugin(browser, { surface: "desk", runtime, width: 839 });
+  t.after(() => reopened.close());
+  await openReference(reopened);
+  assert.equal(await reopened.locator(".book-contents").count(), 0);
+  assert.equal(await reopened.getByLabel("Show full title and chapter").count(), 0);
+
+  await reopened.setViewportSize({ width: 640, height: 760 });
+  await reopened.getByLabel("Contents", { exact: true }).click();
+  const panel = reopened.locator(".book-contents");
+  await panel.getByRole("button", { name: "The lake" }).click();
+  await panel.waitFor({ state: "hidden" });
+  await reopened.getByLabel("Back to bookshelf").click();
+  await reopened.locator(".epub-card").click();
+  await panel.waitFor();
+  assert.equal(await reopened.getByLabel("Show full title and chapter").count(), 0);
+
+  runtime.options.beforeRequest = (_, params) => {
+    if (params?.name === "update_ebook_reader_preferences") {
+      runtime.options.beforeRequest = undefined;
+      throw new Error("Temporary connection error");
+    }
+  };
+  await reopened.getByLabel("Close panel").click();
+  const error = reopened.getByRole("alert").filter({ hasText: "Could not save reading preferences." });
+  await error.getByRole("button", { name: "Retry" }).click();
+  await error.waitFor({ state: "hidden" });
+  const saved = await runtime.desk("reader_preferences", { userId: "author" });
+  assert.deepEqual(saved.result, { contentsOpen: false, header: "hidden" });
+});
 test("a failed EPUB request can retry or return to references", async (t) => {
   const page = await openPlugin(browser, { surface: "desk" });
   t.after(() => page.close());

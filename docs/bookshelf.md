@@ -10,11 +10,12 @@ Open the third tab in the MuseCanto desk. The shelf uses the selected account an
 | shelf_notes | search_ebook_notes |
 | read_epub | read_ebook_chunk |
 | reading_state and save_reading | get_ebook_reading and update_ebook_reading |
+| reader_preferences and save_reader_preferences | get_ebook_reader_preferences and update_ebook_reader_preferences |
 | propose_material for an ebook | Local review only |
 | excerpt_target | Read the chosen article with get_document and replace the preview ID |
 | confirm_save for a reviewed excerpt | create_ebook_excerpt with the proposal ID as the idempotency key |
 
-All calls use the existing OAuth identity. The desk limits its bridge to the operations in main.js. Reading and note browsing are independent of chat article bindings. Selecting an article in the excerpt review attaches a snapshot without editing its body. The original quote and personal comment occupy separate fields. Personal annotations need writing access for cloud sync. Local-only changes require consent before upload.
+All calls use the existing OAuth identity. The desk limits its bridge to the operations in main.js. Reading and note browsing are independent of chat article bindings. Selecting an article in the excerpt review attaches a snapshot without editing its body. The original quote and personal comment occupy separate fields. Table of contents visibility and title display are saved to the MuseCanto account. Saving these preferences and syncing personal annotations require writing access. Local-only annotation changes require consent before upload.
 
 ## Data lifetime and release
 
