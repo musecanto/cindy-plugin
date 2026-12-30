@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.1
+
+- The bookshelf remembers whether the table of contents is open and which title details are visible. These settings sync through your MuseCanto account. Saving requires an account connection with writing access.
+- The desk, picker, and settings use the MuseCanto loading screen with a thin animated progress line. The book-opening screen still shows the book cover and download progress.
+
 ## 0.11.0
 
 - Drafts created in chat can use the intended platform’s icon. Review the platform on the confirmation card before saving. General drafts keep their existing behavior.
