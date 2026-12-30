@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2
+
+- Cindy's wallpaper now shows through the ebook loading screen. The screen still shows the cover and download progress, and uses the MuseCanto background when wallpaper is off.
+
 ## 0.11.1
 
 - The bookshelf remembers whether the table of contents is open and which title details are visible. These settings sync through your MuseCanto account. Saving requires an account connection with writing access.
