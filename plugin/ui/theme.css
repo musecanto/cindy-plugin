@@ -596,9 +596,9 @@ svg {
   margin-bottom: 12px;
   font-size: 13px;
 }
-body:has(.desk.starting .desk-loader),
-.compact:has(> .loading),
-.opening-book:has(progress) {
+/* Cindy clears the document's background color when wallpaper is active. */
+body:has(.desk.starting .desk-loader, .opening-book progress),
+.compact:has(> .loading) {
   background: var(--loading-surface);
 }
 .brand-loading {

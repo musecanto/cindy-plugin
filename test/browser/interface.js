@@ -220,6 +220,48 @@ for (const kind of ["EPUB 3", "EPUB 2", "guide page", "missing", "corrupt", "rem
   });
 }
 
+test("Cindy wallpaper shows through the ebook loading screen in both themes", async (t) => {
+  const runtime = fixture();
+  runtime.options.epub = epubFixture();
+  const gate = Promise.withResolvers();
+  t.after(() => gate.resolve());
+  runtime.options.beforeRequest = async (_, params) => {
+    if (params?.name === "get_ebook_reading") await gate.promise;
+  };
+  const page = await openPlugin(browser, { surface: "desk", runtime, width: 940 });
+  t.after(() => page.close());
+  await page.getByRole("tab", { name: "Bookshelf" }).click();
+  await page.locator(".epub-card").click();
+  const opening = page.locator(".opening-book");
+  await opening.getByRole("progressbar").waitFor();
+
+  const background = (selector) => page.locator(selector).evaluate((element) => {
+    const { backgroundColor, backgroundImage } = getComputedStyle(element);
+    return [backgroundColor, backgroundImage];
+  });
+  const transparent = "rgba(0, 0, 0, 0)";
+  for (const [theme, width, color] of [
+    ["light", 940, "rgb(243, 239, 231)"],
+    ["dark", 320, "rgb(36, 32, 30)"],
+  ]) {
+    await page.setViewportSize({ width, height: 600 });
+    await page.evaluate((scheme) => { document.documentElement.style.colorScheme = scheme; }, theme);
+    const branded = await background("body");
+
+    // Match the background-color override injected by Cindy's main view.
+    const wallpaper = await page.addStyleTag({ content: "html, body { background-color: transparent !important; }" });
+    assert.deepEqual(await background(".opening-book"), [transparent, "none"]);
+    assert.deepEqual(await background(".opening-book section"), [transparent, "none"]);
+    assert.deepEqual(await background("body"), [transparent, branded[1]]);
+    await wallpaper.evaluate((style) => style.remove());
+    assert.deepEqual(await background("body"), branded);
+    assert.equal(branded[0], color);
+    assert.match(branded[1], /^radial-gradient/);
+  }
+  gate.resolve();
+  await page.locator(".typeset").waitFor();
+});
+
 test("resident EPUB restores before the cloud replies without downloading the book again", { timeout: 15000 }, async (t) => {
   const runtime = fixture();
   runtime.options.epub = epubFixture();

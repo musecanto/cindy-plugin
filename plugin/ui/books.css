@@ -139,7 +139,6 @@
   place-items: center;
   gap: 14px;
   padding: 20px;
-  background: var(--card);
 }
 .opening-book > button {
   justify-self: start;
@@ -377,7 +376,7 @@
 }
 
 .folio.auto,
-main.opening-book {
+.opening-book:has([role="alert"]) {
   background: var(--reading-surface);
 }
 .folio.auto {
